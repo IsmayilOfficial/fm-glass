@@ -1,64 +1,42 @@
-# FM Glass 2.0
+# FM Glass 2.1 — Phase 2
 
-A personal gaming command center built around a liquid-glass interface. FM Glass turns a simple static gaming mockup into a responsive, interactive library for tracking the games you play.
+A personal gaming command center with a liquid-glass interface, customizable player identity, game artwork, library backup tools, analytics and a dedicated settings area.
 
-## Highlights
-
+## Phase 2 features
+- **Game artwork:** bundled starter covers, custom cover image URLs and generated gradient cover art when no image is supplied.
+- **Player profile:** edit display name, player title and avatar URL.
+- **Library management:** add, edit and remove games; track platform, genre, status and progress.
+- **Import / export:** import JSON backups or CSV game lists; export games and profile as JSON. Duplicate names are skipped.
+- **Statistics:** collection totals, completion rate, average progress, status breakdown, platform mix and per-game progress.
+- **Settings:** dark/light theme, accent color, compact cards, reduced motion, cover visibility, default platform and default status.
 - Responsive desktop, tablet and mobile layouts.
-- Liquid-glass visual system with ambient gradients and subtle motion.
-- Search and sorting by title, progress or recently added.
-- Filter games by Playing, Completed and Wishlist.
-- Add, edit and remove games.
-- Track progress from 0–100%; completed games automatically reach 100%.
-- Library and appearance preferences persist in browser local storage.
-- Keyboard shortcut: `Cmd/Ctrl + K` focuses search.
-- Accessible labels, dialog controls and reduced-motion support.
-
-## Tech stack
-
-- HTML5
-- CSS3 (custom properties, Grid, Flexbox, backdrop filters)
-- Vanilla JavaScript (no frontend framework)
-- Node.js and Express
 
 ## Run locally
-
 Requirements: Node.js 18 or newer.
-
 ```bash
 npm install
 npm run dev
 ```
+Open http://localhost:3000.
 
-Open [http://localhost:3000](http://localhost:3000).
-
-Production start:
-
-```bash
-npm start
+## CSV import format
+CSV requires a header row. Supported columns: `name,platform,status,progress,cover,genre`.
+```csv
+name,platform,status,progress,cover,genre
+Hades,PC,playing,45,https://example.com/hades.jpg,Roguelike
 ```
-
-## Project structure
-
-```text
-fm-glass/
-├── images/       # Original game and interface artwork
-├── app.js        # Library state, filters, dialogs and persistence
-├── index.html    # Application structure
-├── style.css     # Responsive liquid-glass design system
-├── server.js     # Express static server
-└── package.json
-```
+Status values: `playing`, `completed`, `wishlist`.
 
 ## Data and privacy
+The library, profile and preferences are stored in browser localStorage. There is no account system, remote database or cloud sync. Export a JSON backup before clearing browser data or switching devices.
 
-Your library and theme preference are stored locally in your browser using `localStorage`. This version does not require an account or send library data to a backend. Clearing browser site data will remove locally saved changes. The initial three games are demo entries.
+## Tech stack
+HTML5, CSS3, vanilla JavaScript, Node.js and Express.
 
-## Notes
-
-- New games currently use a neutral artwork placeholder area; the original bundled artwork is retained for the three starter games.
-- This is a personal library tracker. It does not connect to PlayStation, Steam, Xbox or other gaming accounts and does not automatically import playtime.
+## Important limitations
+- Covers come from bundled assets or image URLs entered by the user; automatic artwork lookup is not connected to a game database.
+- Playtime and ownership do not sync with Steam, PlayStation, Xbox or Nintendo.
+- All data is local to the current browser profile.
 
 ## License
-
 No license has been specified yet. Add a license file before redistributing the project.
