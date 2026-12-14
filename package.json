@@ -1,7 +1,7 @@
 {
  "name":"fm-glass","version":"3.0.0","private":true,"type":"module",
  "description":"A personal gaming command center with RAWG-powered game discovery and analytics.",
- "engines":{"node":">=20"},
+ "engines":{"node":">=20.6"},
  "scripts":{"dev":"node --watch server.js","start":"node server.js","check":"node --check server.js && node --check app.js","build":"npm run check","lint":"npm run check"},
  "dependencies":{"express":"^4.21.2"}
 }
