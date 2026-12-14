@@ -1,9 +1,9 @@
 {
   "name": "fm-glass",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "A responsive liquid-glass personal gaming command center.",
+  "description": "A customizable gaming command center with profile, analytics and library backup tools.",
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
