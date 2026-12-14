@@ -1,95 +1,50 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FM Glass Website</title>
-    <meta name="description" content="Web site with transparent background like glass.">
-    <meta property="og:title" content="FM Glass Website">
-    <meta property="og:description" content="Web site with transparent background like glass.">
-    <link rel="preconnect" href="https://fonts.gstatic.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="./style.css"/>
-
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090b16"><meta name="description" content="FM Glass — your personal gaming command center.">
+<meta property="og:title" content="FM Glass — Gaming Command Center"><meta property="og:description" content="A personal gaming dashboard with a liquid-glass interface.">
+<title>FM Glass — Gaming Command Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css"><script src="./app.js" defer></script>
 </head>
 <body>
-    <main>
-        <section class="glass">   
-            <div class="dashboard">
-                <div class="user">
-                    <img src="./images/user.png" alt="Lorem Ipsum" style="width:128px;height:128px;">
-                    <h3>Lorem Ipsum</h3>
-                    <p>Pro Memeber</p>
-                </div>
-                <div class="links">
-                    <div class="link">
-                        <img src="./images/twitch.png" alt="">
-                        <h2>Streams</h2>
-                    </div>
-                    <div class="link">
-                        <img src="./images/steam.png" alt="">
-                        <h2>Games</h2>
-                    </div>
-                    <div class="link">
-                        <img src="./images/upcoming.png" alt="">
-                        <h2>New</h2>
-                    </div>
-                    <div class="link">
-                        <img src="./images/library.png" alt="">
-                        <h2>Library</h2>
-                    </div>
-                </div>
-                <div class="pro">
-                    <h2>Join pro for free games.</h2>
-                    <img src="/images/controller.png" alt="">
-
-                </div>
-            </div> 
-            <div class="games">
-                <div class="status">
-                    <h1>Active Games</h1>
-                    <input type="text">
-                </div>
-                <div class="cards">
-                    <div class="card">
-                        <img src="./images/assassins.png" alt="">
-                        <div class="card-info">
-                            <h2>
-                                Assassins Creed Valhalla
-                            </h2>
-                            <p>PS5 Version</p>
-                            <div class="progress"></div>
-                        </div>
-                        <h2 class="percentage">60%</h2>
-                    </div>
-                    <div class="card">
-                        <img src="./images/spiderman.png" alt="">
-
-                        <div class="card-info">
-                            <h2>Spiderman Miles Morales</h2>
-                            <p>PS5 Version</p>
-                            <div class="progress"></div>
-                        </div>
-                        <h2 class="percentage">60%</h2>
-                    </div>
-                    <div class="card">
-                        <img src="./images/sackboy.png" alt="">
-                        <div class="card-info">
-                            <h2>Sackboy A Great Advanture</h2>
-                            <p>PS5 Version</p>
-                            <div class="progress"></div>
-                        </div>
-                        <h2 class="percentage">60%</h2>
-                    </div>
-                </div>
-            </div>    
-        </section>
-
-    </main>
-    <div class="circle1"></div>
-    <div class="circle2"></div>
-</body>
-</html>
+<div class="ambient ambient-one" aria-hidden="true"></div><div class="ambient ambient-two" aria-hidden="true"></div>
+<div class="app-shell">
+<aside class="sidebar glass-panel">
+<a class="brand" href="./"><span class="brand-mark">F<span>M</span></span><span class="brand-name">FM <b>GLASS</b><small>GAMING SPACE</small></span></a>
+<div class="profile"><img src="./images/user.png" alt="" class="avatar"><div><strong>Player One</strong><span>Level 24 · Explorer</span></div><i class="online-dot"></i></div>
+<p class="nav-label">WORKSPACE</p>
+<nav class="nav-list" aria-label="Game filters">
+<button class="nav-item active" data-filter="all"><span>◈</span> Overview <b id="count-all">3</b></button>
+<button class="nav-item" data-filter="playing"><span>▶</span> Playing <b id="count-playing">2</b></button>
+<button class="nav-item" data-filter="completed"><span>✓</span> Completed</button>
+<button class="nav-item" data-filter="wishlist"><span>♡</span> Wishlist</button>
+</nav>
+<div class="sidebar-bottom"><div class="pro-card"><span class="pro-orb">✦</span><strong>Your space. Your rules.</strong><p>Build a library that feels like yours.</p><button class="text-button" id="sidebar-add">Add a game ↗</button></div>
+<button class="nav-item" id="theme-toggle"><span>◐</span> Toggle appearance</button><div class="sidebar-foot">FM GLASS <span>VERSION 2.0</span></div></div>
+</aside>
+<main class="main-content">
+<header class="topbar"><div class="breadcrumb">YOUR SPACE <span>/</span> <strong id="section-name">Overview</strong></div><div class="top-actions">
+<label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="Search your library..." aria-label="Search games"><kbd>⌘ K</kbd></label>
+<button class="icon-button" id="theme-top" aria-label="Toggle appearance">◐</button><button class="add-button" id="add-game">＋ Add game</button></div></header>
+<section class="welcome"><div><p class="eyebrow">✦ &nbsp; YOUR NEXT ADVENTURE STARTS HERE</p><h1>Your gaming <span>universe.</span></h1><p class="welcome-copy">Every adventure has a place. Pick up where you left off.</p></div><div class="live-badge"><i></i> YOUR LIBRARY, LIVE</div></section>
+<section class="stats-grid" aria-label="Library statistics">
+<article class="stat-card glass-panel"><div>Total games <span>▧</span></div><strong id="total">3</strong><small>In your collection</small></article>
+<article class="stat-card glass-panel"><div>Currently playing <span>▶</span></div><strong id="playing">2</strong><small>Keep the momentum</small></article>
+<article class="stat-card glass-panel"><div>Completed <span>✓</span></div><strong id="completed">0</strong><small>Every finish is a win</small></article>
+<article class="stat-card glass-panel"><div>Average progress <span>◴</span></div><strong id="average">40%</strong><small>Across your collection</small></article>
+</section>
+<section class="library-section"><div class="section-heading"><div><p class="eyebrow">THE COLLECTION</p><h2 id="library-title">Continue playing <span id="visible-count">3</span></h2></div><label class="sort-control">SORT BY <select id="sort"><option value="name">Name</option><option value="progress">Progress</option><option value="recent">Recently added</option></select></label></div>
+<div class="game-grid" id="game-grid" aria-live="polite"></div>
+<div class="empty-state glass-panel" id="empty" hidden><span>⌕</span><h3>No games found</h3><p>Try another search or add a game to your collection.</p><button class="add-button" id="empty-add">＋ Add a game</button></div>
+</section><footer class="main-footer">CRAFTED FOR YOUR NEXT ADVENTURE. <span>FM GLASS ✦ 2.0</span></footer>
+</main></div>
+<dialog id="game-dialog" class="game-dialog"><form id="game-form"><div class="dialog-heading"><div><p class="eyebrow">EXPAND YOUR UNIVERSE</p><h2 id="dialog-title">Add a game</h2></div><button type="button" class="icon-button" id="close-dialog" aria-label="Close">×</button></div>
+<label for="game-name">Game title</label><input id="game-name" name="name" maxlength="70" placeholder="e.g. Ghost of Tsushima" required>
+<div class="form-row"><div><label for="game-platform">Platform</label><select id="game-platform" name="platform"><option>PC</option><option>PS5</option><option>PS4</option><option>Xbox</option><option>Switch</option><option>Other</option></select></div><div><label for="game-status">Status</label><select id="game-status" name="status"><option value="playing">Playing</option><option value="wishlist">Wishlist</option><option value="completed">Completed</option></select></div></div>
+<label for="game-progress">Progress <output id="progress-output">0%</output></label><input id="game-progress" name="progress" type="range" min="0" max="100" value="0">
+<div class="dialog-actions"><button type="button" class="cancel-button" id="cancel-dialog">Cancel</button><button class="add-button" type="submit">Save game ↗</button></div></form></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body></html>
