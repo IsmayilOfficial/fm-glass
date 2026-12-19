@@ -15,6 +15,10 @@ app.get('/style.css', (_req, res) => {
   res.sendFile(path.join(__dirname, 'style.css'));
 });
 
+app.get('/app.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'app.js'));
+});
+
 app.get('/index.html', (_req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });

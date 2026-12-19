@@ -1,92 +1,464 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FM Glass Website</title>
-    <link rel="preconnect" href="https://fonts.gstatic.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="./style.css"/>
-
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FM Glass Website</title>
+  <meta name="description" content="Web site with transparent background like glass." />
+  <meta property="og:title" content="FM Glass Website" />
+  <meta property="og:description" content="Web site with transparent background like glass." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-    <main>
-        <section class="glass">   
-            <div class="dashboard">
-                <div class="user">
-                    <img src="./images/user.png" alt="Lorem Ipsum" style="width:128px;height:128px;">
-                    <h3>Lorem Ipsum</h3>
-                    <p>Pro Memeber</p>
-                </div>
-                <div class="links">
-                    <div class="link">
-                        <img src="./images/twitch.png" alt="">
-                        <h2>Streams</h2>
-                    </div>
-                    <div class="link">
-                        <img src="./images/steam.png" alt="">
-                        <h2>Games</h2>
-                    </div>
-                    <div class="link">
-                        <img src="./images/upcoming.png" alt="">
-                        <h2>New</h2>
-                    </div>
-                    <div class="link">
-                        <img src="./images/library.png" alt="">
-                        <h2>Library</h2>
-                    </div>
-                </div>
-                <div class="pro">
-                    <h2>Join pro for free games.</h2>
-                    <img src="/images/controller.png" alt="">
+  <div class="ambient-scene" aria-hidden="true">
+    <div class="circle circle1"></div>
+    <div class="circle circle2"></div>
+    <div class="circle circle3"></div>
+  </div>
 
-                </div>
-            </div> 
-            <div class="games">
-                <div class="status">
-                    <h1>Active Games</h1>
-                    <input type="text">
-                </div>
-                <div class="cards">
-                    <div class="card">
-                        <img src="./images/assassins.png" alt="">
-                        <div class="card-info">
-                            <h2>
-                                Assassins Creed Valhalla
-                            </h2>
-                            <p>PS5 Version</p>
-                            <div class="progress"></div>
-                        </div>
-                        <h2 class="percentage">60%</h2>
-                    </div>
-                    <div class="card">
-                        <img src="./images/spiderman.png" alt="">
+  <div class="app-viewport">
+    <!-- Compact Mobile Header (shown on < 900px) -->
+    <header class="mobile-header">
+      <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+      </button>
+      <span class="mobile-title" id="mobileViewTitle">Active Games</span>
+      <button type="button" class="mobile-avatar-btn" id="mobileProfileBtn" aria-label="Edit user profile">
+        <span id="mobileAvatarMount" class="avatar-mount avatar-mount--sm"></span>
+      </button>
+    </header>
 
-                        <div class="card-info">
-                            <h2>Spiderman Miles Morales</h2>
-                            <p>PS5 Version</p>
-                            <div class="progress"></div>
-                        </div>
-                        <h2 class="percentage">60%</h2>
-                    </div>
-                    <div class="card">
-                        <img src="./images/sackboy.png" alt="">
-                        <div class="card-info">
-                            <h2>Sackboy A Great Advanture</h2>
-                            <p>PS5 Version</p>
-                            <div class="progress"></div>
-                        </div>
-                        <h2 class="percentage">60%</h2>
-                    </div>
-                </div>
-            </div>    
+    <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+    <section class="glass" aria-label="FM Glass Gaming Tracker">
+      <!-- Sidebar Dashboard -->
+      <aside class="dashboard" id="sidebar">
+        <div class="dashboard-top">
+          <button type="button" class="user-card" id="openProfileBtn" aria-label="Edit profile and avatar">
+            <span class="avatar-ring">
+              <span id="sidebarAvatarMount" class="avatar-mount avatar-mount--lg"></span>
+              <span class="avatar-edit-hint" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
+                </svg>
+              </span>
+            </span>
+            <h2 class="user-name" id="sidebarUserName">Alex Rivera</h2>
+            <p class="user-meta" id="sidebarUserMeta">@arivera · Standard Member</p>
+            <p class="user-bio" id="sidebarUserBio">Focusing on story-driven adventures and weekend co-op.</p>
+          </button>
+
+          <nav class="links" aria-label="Primary navigation">
+            <button type="button" class="link" data-tab="streams">
+              <img src="./images/twitch.png" alt="" referrerpolicy="no-referrer" />
+              <span>Streams</span>
+              <span class="link-count" id="countStreams">0</span>
+            </button>
+            <button type="button" class="link is-active" data-tab="games" aria-current="page">
+              <img src="./images/steam.png" alt="" referrerpolicy="no-referrer" />
+              <span>Games</span>
+              <span class="link-count" id="countActive">0</span>
+            </button>
+            <button type="button" class="link" data-tab="new">
+              <img src="./images/upcoming.png" alt="" referrerpolicy="no-referrer" />
+              <span>New</span>
+              <span class="link-count" id="countNew">0</span>
+            </button>
+            <button type="button" class="link" data-tab="library">
+              <img src="./images/library.png" alt="" referrerpolicy="no-referrer" />
+              <span>Library</span>
+              <span class="link-count" id="countLibrary">0</span>
+            </button>
+          </nav>
+        </div>
+
+        <button type="button" class="pro" id="openProBtn" aria-label="Open membership plans">
+          <div class="pro-copy">
+            <h2 id="proCardTitle">Join Pro for free games.</h2>
+            <p id="proCardSubtitle">View membership plans</p>
+          </div>
+          <img src="./images/controller.png" alt="" referrerpolicy="no-referrer" />
+        </button>
+      </aside>
+
+      <!-- Main Workspace -->
+      <main class="workspace">
+        <header class="workspace-header">
+          <div class="header-heading">
+            <h1 id="viewTitle">Active Games</h1>
+            <p class="header-subtitle" id="viewSubtitle">Track live progress across the games you are playing now.</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn btn-primary" id="addGameBtn">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>Add Game</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Dynamic Summary Strip (unboxed, hairline-separated metrics) -->
+        <section class="stats-strip" id="statsStrip" aria-label="Gaming summary">
+          <div class="stat-item">
+            <span class="stat-value" id="statActive">0</span>
+            <span class="stat-label">Active</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="statCompleted">0</span>
+            <span class="stat-label">Completed</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="statAverage">0%</span>
+            <span class="stat-label">Avg Progress</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value" id="statHours">0h</span>
+            <span class="stat-label">Hours Logged</span>
+          </div>
         </section>
 
-    </main>
-    <div class="circle1"></div>
-    <div class="circle2"></div>
+        <!-- Toolbar: Search + Dynamic Filters + Sort -->
+        <section class="toolbar" aria-label="Search and filters">
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              id="searchInput"
+              placeholder="Search games, genres, or notes"
+              aria-label="Search"
+              autocomplete="off"
+            />
+            <button type="button" class="search-clear" id="clearSearchBtn" aria-label="Clear search" hidden>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="toolbar-controls">
+            <div class="filter-group" id="primaryFilterGroup" role="group" aria-label="Filter options"></div>
+            <label class="sort-wrap" id="sortWrap">
+              <span class="sr-only">Sort games</span>
+              <select id="sortSelect" aria-label="Sort games">
+                <option value="recent">Recently updated</option>
+                <option value="progress-desc">Highest progress</option>
+                <option value="progress-asc">Lowest progress</option>
+                <option value="hours-desc">Most hours</option>
+                <option value="title-asc">Title A–Z</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <!-- Secondary Status Filter Row (Library only) -->
+        <div class="secondary-filter-row" id="secondaryFilterRow" hidden>
+          <div class="filter-group" id="statusFilterGroup" role="group" aria-label="Filter by status"></div>
+        </div>
+
+        <!-- View Content Container -->
+        <section class="content-area" id="contentArea" aria-live="polite"></section>
+      </main>
+    </section>
+
+    <!-- Compact Mobile Bottom Tab Bar (< 768px) -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile quick navigation">
+      <button type="button" class="mobile-nav-btn" data-tab="streams">
+        <img src="./images/twitch.png" alt="" referrerpolicy="no-referrer" />
+        <span>Streams</span>
+      </button>
+      <button type="button" class="mobile-nav-btn is-active" data-tab="games" aria-current="page">
+        <img src="./images/steam.png" alt="" referrerpolicy="no-referrer" />
+        <span>Games</span>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-tab="new">
+        <img src="./images/upcoming.png" alt="" referrerpolicy="no-referrer" />
+        <span>New</span>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-tab="library">
+        <img src="./images/library.png" alt="" referrerpolicy="no-referrer" />
+        <span>Library</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Add / Edit Game Modal -->
+  <div class="modal-backdrop" id="gameModalBackdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle">
+      <div class="modal-header">
+        <h2 id="gameModalTitle">Add Game</h2>
+        <button type="button" class="icon-btn" data-close-modal="gameModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="gameForm" class="modal-form" novalidate>
+        <input type="hidden" id="gameIdInput" />
+        <div class="form-grid">
+          <label class="form-field form-field--full">
+            <span>Game Title</span>
+            <input type="text" id="gameTitleInput" maxlength="80" placeholder="e.g. Ghost of Tsushima" required />
+            <small class="field-error" id="gameTitleError" hidden>Please enter a game title.</small>
+          </label>
+
+          <label class="form-field">
+            <span>Platform</span>
+            <select id="gamePlatformInput">
+              <option value="PS5">PS5</option>
+              <option value="PC">PC</option>
+              <option value="Xbox">Xbox</option>
+              <option value="Switch">Switch</option>
+            </select>
+          </label>
+
+          <label class="form-field">
+            <span>Status</span>
+            <select id="gameStatusInput">
+              <option value="Playing">Playing</option>
+              <option value="Completed">Completed</option>
+              <option value="Paused">Paused</option>
+              <option value="Backlog">Backlog</option>
+            </select>
+          </label>
+
+          <label class="form-field">
+            <span>Genre</span>
+            <input type="text" id="gameGenreInput" maxlength="40" placeholder="e.g. Action RPG" />
+          </label>
+
+          <label class="form-field">
+            <span>Hours Played</span>
+            <input type="number" id="gameHoursInput" min="0" max="9999" step="0.5" value="0" />
+          </label>
+
+          <div class="form-field form-field--full">
+            <div class="field-label-row">
+              <span>Completion Progress</span>
+              <span class="progress-readout" id="modalProgressReadout">0%</span>
+            </div>
+            <div class="modal-slider-row">
+              <button type="button" class="nudge-btn" id="progressMinusBtn" aria-label="Decrease progress by 5 percent">-5%</button>
+              <input type="range" id="gameProgressInput" class="glass-range" min="0" max="100" value="0" />
+              <button type="button" class="nudge-btn" id="progressPlusBtn" aria-label="Increase progress by 5 percent">+5%</button>
+            </div>
+          </div>
+
+          <div class="form-field form-field--full">
+            <span>Cover Style</span>
+            <div class="cover-picker" id="coverPicker" role="radiogroup" aria-label="Choose cover artwork"></div>
+            <div class="upload-row">
+              <label class="btn btn-secondary btn-sm file-label">
+                <input type="file" id="gameCoverUpload" accept="image/*" hidden />
+                <span>Upload Custom Cover</span>
+              </label>
+              <span class="helper-text" id="gameCoverUploadNote">Optional · Stored locally in your browser</span>
+            </div>
+          </div>
+
+          <label class="form-field form-field--full">
+            <span>Personal Notes</span>
+            <textarea id="gameNotesInput" rows="2" maxlength="240" placeholder="Next boss, trophy goal, or co-op plan"></textarea>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-ghost" id="modalDeleteGameBtn" hidden>Delete Game</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-secondary" data-close-modal="gameModalBackdrop">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="gameSubmitBtn">Save Game</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit Profile Modal -->
+  <div class="modal-backdrop" id="profileModalBackdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="modal-header">
+        <h2 id="profileModalTitle">Edit Profile</h2>
+        <button type="button" class="icon-btn" data-close-modal="profileModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="profileForm" class="modal-form" novalidate>
+        <div class="form-field form-field--full">
+          <span>Avatar</span>
+          <div class="avatar-picker-row">
+            <div class="avatar-mount avatar-mount--lg" id="profilePreviewAvatar"></div>
+            <div class="avatar-picker-grid" id="avatarPicker" role="radiogroup" aria-label="Select avatar"></div>
+          </div>
+          <div class="upload-row">
+            <label class="btn btn-secondary btn-sm file-label">
+              <input type="file" id="profileAvatarUpload" accept="image/*" hidden />
+              <span>Upload Photo</span>
+            </label>
+            <span class="helper-text">Saved locally in your browser</span>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label class="form-field">
+            <span>Display Name</span>
+            <input type="text" id="profileNameInput" maxlength="40" required />
+            <small class="field-error" id="profileNameError" hidden>Please enter your display name.</small>
+          </label>
+          <label class="form-field">
+            <span>Gamer Tag</span>
+            <input type="text" id="profileHandleInput" maxlength="24" placeholder="@arivera" />
+          </label>
+          <label class="form-field">
+            <span>Primary Platform</span>
+            <select id="profilePlatformInput">
+              <option value="PS5">PS5</option>
+              <option value="PC">PC</option>
+              <option value="Xbox">Xbox</option>
+              <option value="Switch">Switch</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>Membership</span>
+            <input type="text" id="profilePlanDisplay" readonly />
+          </label>
+          <label class="form-field form-field--full">
+            <span>Short Bio</span>
+            <textarea id="profileBioInput" rows="2" maxlength="140" placeholder="What are you playing this season?"></textarea>
+          </label>
+        </div>
+
+        <div class="data-utilities">
+          <span class="helper-text">Local storage controls</span>
+          <div class="utility-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" id="exportDataBtn">Export JSON</button>
+            <button type="button" class="btn btn-danger-ghost btn-sm" id="resetDataBtn">Reset Demo Data</button>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="profileModalBackdrop">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Pro Membership Modal -->
+  <div class="modal-backdrop" id="proModalBackdrop" hidden>
+    <div class="modal-panel modal-panel--wide" role="dialog" aria-modal="true" aria-labelledby="proModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="proModalTitle">Membership Plans</h2>
+          <p class="modal-subtitle">Compare plans and toggle your local membership preference.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="proModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="billing-toggle" role="group" aria-label="Billing cadence">
+        <button type="button" class="billing-btn is-active" data-billing="monthly">Monthly</button>
+        <button type="button" class="billing-btn" data-billing="annual">Annual (Save 25%)</button>
+      </div>
+
+      <div class="plan-grid">
+        <article class="plan-card" id="planStandardCard">
+          <div class="plan-head">
+            <h3>Standard</h3>
+            <p class="plan-audience">For casual game tracking</p>
+            <div class="plan-price">$0 <span>/ month</span></div>
+          </div>
+          <ul class="plan-list">
+            <li>Track up to 50 games locally</li>
+            <li>Interactive progress sliders and notes</li>
+            <li>Platform filters and live search</li>
+            <li>Browser JSON backup exports</li>
+          </ul>
+          <button type="button" class="btn btn-secondary btn-block" id="selectStandardBtn">Use Standard</button>
+        </article>
+
+        <article class="plan-card plan-card--pro" id="planProCard">
+          <div class="plan-head">
+            <h3>Pro Member</h3>
+            <p class="plan-audience">For dedicated collectors &amp; streamers</p>
+            <div class="plan-price" id="proPriceDisplay">$6 <span>/ month</span></div>
+          </div>
+          <ul class="plan-list">
+            <li>Unlimited game library &amp; wishlist items</li>
+            <li>2 curated monthly free game drops</li>
+            <li>Early access to upcoming release alerts</li>
+            <li>Priority Pro badge on your profile</li>
+          </ul>
+          <button type="button" class="btn btn-primary btn-block" id="selectProBtn">Activate Pro</button>
+        </article>
+      </div>
+
+      <p class="plan-disclaimer">Note: Plan selection is saved locally in your browser. No payment is charged.</p>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div class="modal-backdrop" id="confirmModalBackdrop" hidden>
+    <div class="modal-panel modal-panel--sm" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-header">
+        <h2 id="confirmModalTitle">Confirm Action</h2>
+        <button type="button" class="icon-btn" data-close-modal="confirmModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p class="confirm-copy" id="confirmModalCopy">Are you sure you want to continue?</p>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="confirmModalBackdrop">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirmActionBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stream Preview Modal -->
+  <div class="modal-backdrop" id="streamModalBackdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="streamModalTitle">
+      <div class="modal-header">
+        <h2 id="streamModalTitle">Stream Details</h2>
+        <button type="button" class="icon-btn" data-close-modal="streamModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="streamModalBody" class="stream-modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="streamModalBackdrop">Close</button>
+        <button type="button" class="btn btn-primary" id="streamTrackGameBtn">Track Game in Library</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-region" aria-live="polite" aria-atomic="true">
+    <div class="toast" id="toast" hidden>
+      <span id="toastMessage"></span>
+      <button type="button" class="toast-action" id="toastActionBtn" hidden></button>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
