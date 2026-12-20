@@ -2,8 +2,17 @@ const STORAGE_KEY = 'fm_glass_tracker_v1';
 
 const PLATFORMS = ['All', 'PS5', 'PC', 'Xbox', 'Switch'];
 const STATUSES = ['All', 'Playing', 'Completed', 'Paused', 'Backlog'];
+const PRIORITIES = ['High', 'Normal', 'Low'];
 const RELEASE_FILTERS = ['All', 'Upcoming', 'Just Released', 'Wishlisted'];
 const STREAM_FILTERS = ['All', 'Live', 'Following', 'Recorded'];
+
+const ACCENT_PRESETS = [
+  { id: 'cyan', label: 'Cyan Lagoon', swatch: '#14b8a6' },
+  { id: 'cobalt', label: 'Ocean Cobalt', swatch: '#3b82f6' },
+  { id: 'emerald', label: 'Emerald Mint', swatch: '#10b981' },
+  { id: 'amber', label: 'Sunset Amber', swatch: '#f59e0b' },
+  { id: 'rose', label: 'Rose Quartz', swatch: '#ec4899' }
+];
 
 const PRESET_COVERS = [
   { id: 'assassins', label: 'Valhalla', type: 'img', src: './images/assassins.png' },
@@ -130,6 +139,7 @@ const RELEASES_DATA = [
 ];
 
 function createDefaultState() {
+  const now = Date.now();
   return {
     profile: {
       name: 'Alex Rivera',
@@ -141,6 +151,10 @@ function createDefaultState() {
       isPro: false,
       billing: 'monthly'
     },
+    preferences: {
+      theme: 'light',
+      accent: 'cyan'
+    },
     games: [
       {
         id: 'game-valhalla',
@@ -148,12 +162,30 @@ function createDefaultState() {
         platform: 'PS5',
         genre: 'Action RPG',
         status: 'Playing',
+        priority: 'High',
         progress: 68,
         hours: 44,
+        rating: 4,
         coverId: 'assassins',
         customCoverDataUrl: '',
         notes: 'Halfway through the Sciropescire arc.',
-        updatedAt: Date.now() - 1000 * 60 * 35
+        sessions: [
+          {
+            id: 'ses-val-2',
+            hours: 2,
+            progress: 68,
+            note: 'Completed the Sciropescire fortress siege.',
+            createdAt: now - 1000 * 60 * 35
+          },
+          {
+            id: 'ses-val-1',
+            hours: 1.5,
+            progress: 62,
+            note: 'Explored river raids and upgraded dual axes.',
+            createdAt: now - 1000 * 60 * 60 * 26
+          }
+        ],
+        updatedAt: now - 1000 * 60 * 35
       },
       {
         id: 'game-spiderman',
@@ -161,12 +193,23 @@ function createDefaultState() {
         platform: 'PS5',
         genre: 'Action',
         status: 'Playing',
+        priority: 'High',
         progress: 85,
         hours: 18,
+        rating: 5,
         coverId: 'spiderman',
         customCoverDataUrl: '',
         notes: 'Cleaning up Roxxon labs before the final mission.',
-        updatedAt: Date.now() - 1000 * 60 * 120
+        sessions: [
+          {
+            id: 'ses-spm-1',
+            hours: 1.5,
+            progress: 85,
+            note: 'Cleared two Roxxon underground bases.',
+            createdAt: now - 1000 * 60 * 120
+          }
+        ],
+        updatedAt: now - 1000 * 60 * 120
       },
       {
         id: 'game-sackboy',
@@ -174,12 +217,23 @@ function createDefaultState() {
         platform: 'PS5',
         genre: 'Platformer',
         status: 'Playing',
+        priority: 'Normal',
         progress: 42,
         hours: 9,
+        rating: 4,
         coverId: 'sackboy',
         customCoverDataUrl: '',
         notes: 'Weekend co-op run with Sam.',
-        updatedAt: Date.now() - 1000 * 60 * 240
+        sessions: [
+          {
+            id: 'ses-sb-1',
+            hours: 2,
+            progress: 42,
+            note: 'Co-op levels in The Kingdom of Crablantis.',
+            createdAt: now - 1000 * 60 * 240
+          }
+        ],
+        updatedAt: now - 1000 * 60 * 240
       },
       {
         id: 'game-hades',
@@ -187,12 +241,23 @@ function createDefaultState() {
         platform: 'PC',
         genre: 'Roguelike',
         status: 'Completed',
+        priority: 'Normal',
         progress: 100,
         hours: 52,
+        rating: 5,
         coverId: 'cover-cyan',
         customCoverDataUrl: '',
         notes: 'Cleared 16 Heat with Shield of Chaos.',
-        updatedAt: Date.now() - 1000 * 60 * 60 * 18
+        sessions: [
+          {
+            id: 'ses-had-1',
+            hours: 1,
+            progress: 100,
+            note: 'Final 16 Heat clear against Hades.',
+            createdAt: now - 1000 * 60 * 60 * 18
+          }
+        ],
+        updatedAt: now - 1000 * 60 * 60 * 18
       },
       {
         id: 'game-zelda',
@@ -200,12 +265,15 @@ function createDefaultState() {
         platform: 'Switch',
         genre: 'Adventure',
         status: 'Paused',
+        priority: 'Normal',
         progress: 35,
         hours: 26,
+        rating: 5,
         coverId: 'cover-emerald',
         customCoverDataUrl: '',
         notes: 'Two regional phenomena complete; pausing for autumn releases.',
-        updatedAt: Date.now() - 1000 * 60 * 60 * 36
+        sessions: [],
+        updatedAt: now - 1000 * 60 * 60 * 36
       },
       {
         id: 'game-alanwake',
@@ -213,12 +281,15 @@ function createDefaultState() {
         platform: 'PC',
         genre: 'Survival Horror',
         status: 'Backlog',
+        priority: 'High',
         progress: 0,
         hours: 0,
+        rating: 0,
         coverId: 'cover-indigo',
         customCoverDataUrl: '',
         notes: 'Queued up next after finishing Miles Morales.',
-        updatedAt: Date.now() - 1000 * 60 * 60 * 60
+        sessions: [],
+        updatedAt: now - 1000 * 60 * 60 * 60
       }
     ],
     followedStreamIds: ['st-1'],
@@ -226,22 +297,75 @@ function createDefaultState() {
   };
 }
 
+function normalizeSession(raw) {
+  const hours = Math.max(0.5, Math.min(99, Number(raw?.hours) || 1));
+  const progress = Math.max(0, Math.min(100, Math.round(Number(raw?.progress) || 0)));
+  return {
+    id: typeof raw?.id === 'string' && raw.id ? raw.id : `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    hours,
+    progress,
+    note: typeof raw?.note === 'string' ? raw.note.slice(0, 160) : '',
+    createdAt: Number(raw?.createdAt) || Date.now()
+  };
+}
+
+function normalizeGame(raw) {
+  const title = typeof raw?.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 80) : 'Untitled Game';
+  const platform = PLATFORMS.includes(raw?.platform) && raw.platform !== 'All' ? raw.platform : 'PC';
+  const status = STATUSES.includes(raw?.status) && raw.status !== 'All' ? raw.status : 'Backlog';
+  const priority = PRIORITIES.includes(raw?.priority) ? raw.priority : 'Normal';
+  const progress = Math.max(0, Math.min(100, Math.round(Number(raw?.progress) || 0)));
+  const hours = Math.max(0, Math.min(9999, Number(raw?.hours) || 0));
+  const rating = Math.max(0, Math.min(5, Math.round(Number(raw?.rating) || 0)));
+  const coverId = PRESET_COVERS.some((c) => c.id === raw?.coverId) ? raw.coverId : 'cover-cyan';
+  const customCoverDataUrl =
+    typeof raw?.customCoverDataUrl === 'string' && raw.customCoverDataUrl.startsWith('data:image/')
+      ? raw.customCoverDataUrl
+      : '';
+  const sessions = Array.isArray(raw?.sessions) ? raw.sessions.map(normalizeSession) : [];
+  return {
+    id: typeof raw?.id === 'string' && raw.id ? raw.id : `game-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    platform,
+    genre: typeof raw?.genre === 'string' && raw.genre.trim() ? raw.genre.trim().slice(0, 40) : 'Adventure',
+    status,
+    priority,
+    progress,
+    hours,
+    rating,
+    coverId,
+    customCoverDataUrl,
+    notes: typeof raw?.notes === 'string' ? raw.notes.slice(0, 240) : '',
+    sessions,
+    updatedAt: Number(raw?.updatedAt) || Date.now()
+  };
+}
+
+function normalizeState(raw) {
+  const defaults = createDefaultState();
+  const rawTheme = raw?.preferences?.theme;
+  const rawAccent = raw?.preferences?.accent;
+  return {
+    profile: { ...defaults.profile, ...(raw?.profile && typeof raw.profile === 'object' ? raw.profile : {}) },
+    preferences: {
+      theme: rawTheme === 'dark' ? 'dark' : 'light',
+      accent: ACCENT_PRESETS.some((a) => a.id === rawAccent) ? rawAccent : 'cyan'
+    },
+    games: Array.isArray(raw?.games) ? raw.games.map(normalizeGame) : defaults.games,
+    followedStreamIds: Array.isArray(raw?.followedStreamIds)
+      ? raw.followedStreamIds.filter((id) => typeof id === 'string')
+      : defaults.followedStreamIds,
+    wishlistedReleaseIds: Array.isArray(raw?.wishlistedReleaseIds)
+      ? raw.wishlistedReleaseIds.filter((id) => typeof id === 'string')
+      : defaults.wishlistedReleaseIds
+  };
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
-    const parsed = JSON.parse(raw);
-    const defaults = createDefaultState();
-    return {
-      profile: { ...defaults.profile, ...(parsed.profile || {}) },
-      games: Array.isArray(parsed.games) ? parsed.games : defaults.games,
-      followedStreamIds: Array.isArray(parsed.followedStreamIds)
-        ? parsed.followedStreamIds
-        : defaults.followedStreamIds,
-      wishlistedReleaseIds: Array.isArray(parsed.wishlistedReleaseIds)
-        ? parsed.wishlistedReleaseIds
-        : defaults.wishlistedReleaseIds
-    };
+    return normalizeState(JSON.parse(raw));
   } catch {
     return createDefaultState();
   }
@@ -260,6 +384,9 @@ let ui = {
   pendingCustomCover: '',
   selectedAvatarId: 'user-default',
   pendingCustomAvatar: '',
+  modalGameRating: 0,
+  historyGameId: null,
+  pickedBacklogId: null,
   activeStreamId: null,
   confirmCallback: null,
   lastDeletedGame: null,
@@ -483,7 +610,7 @@ function createBannerSvg(bg1, bg2, label) {
 
 function createIconSvg(kind) {
   return makeSvgElement(17, 17, '0 0 24 24', (svg, ns) => {
-    svg.setAttribute('fill', 'none');
+    svg.setAttribute('fill', kind === 'star-filled' ? 'currentColor' : 'none');
     svg.setAttribute('stroke', 'currentColor');
     svg.setAttribute('stroke-width', '2');
     svg.setAttribute('stroke-linecap', 'round');
@@ -491,14 +618,46 @@ function createIconSvg(kind) {
     const paths = {
       edit: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z'],
       trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'],
-      check: ['M20 6 9 17l-5-5']
+      check: ['M20 6 9 17l-5-5'],
+      history: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5', 'M12 7v5l3 2'],
+      play: ['M6 4l14 8-14 8z'],
+      sun: ['M12 4v2', 'M12 18v2', 'M4.93 4.93l1.41 1.41', 'M17.66 17.66l1.41 1.41', 'M2 12h2', 'M20 12h2', 'M6.34 17.66l-1.41 1.41', 'M19.07 4.93l-1.41 1.41'],
+      moon: ['M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'],
+      star: ['M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z'],
+      'star-filled': ['M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z']
     };
+    if (kind === 'sun') {
+      const circle = document.createElementNS(ns, 'circle');
+      circle.setAttribute('cx', '12');
+      circle.setAttribute('cy', '12');
+      circle.setAttribute('r', '4');
+      svg.append(circle);
+    }
     (paths[kind] || []).forEach((d) => {
       const p = document.createElementNS(ns, 'path');
       p.setAttribute('d', d);
       svg.append(p);
     });
   });
+}
+
+function formatHoursLabel(hours) {
+  const num = Math.max(0, Number(hours) || 0);
+  const rounded = Math.round(num * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}h`;
+}
+
+function formatSessionDate(ts) {
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    }).format(new Date(ts));
+  } catch {
+    return '';
+  }
 }
 
 function formatNumberCompact(num) {
@@ -555,7 +714,12 @@ const dom = {
   countLibrary: document.getElementById('countLibrary'),
   viewTitle: document.getElementById('viewTitle'),
   viewSubtitle: document.getElementById('viewSubtitle'),
+  pickNextBtn: document.getElementById('pickNextBtn'),
   addGameBtn: document.getElementById('addGameBtn'),
+  themeToggleBtn: document.getElementById('themeToggleBtn'),
+  themeToggleIcon: document.getElementById('themeToggleIcon'),
+  themeToggleLabel: document.getElementById('themeToggleLabel'),
+  accentSwatches: document.getElementById('accentSwatches'),
   statsStrip: document.getElementById('statsStrip'),
   statActive: document.getElementById('statActive'),
   statCompleted: document.getElementById('statCompleted'),
@@ -573,6 +737,39 @@ const dom = {
   toastMessage: document.getElementById('toastMessage'),
   toastActionBtn: document.getElementById('toastActionBtn')
 };
+
+function applyAppearance() {
+  document.documentElement.dataset.theme = state.preferences.theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.accent = state.preferences.accent || 'cyan';
+}
+
+function renderAppearanceControls() {
+  const isDark = state.preferences.theme === 'dark';
+  dom.themeToggleBtn.setAttribute('aria-pressed', String(isDark));
+  dom.themeToggleBtn.setAttribute('aria-label', isDark ? 'Switch to Light Glass theme' : 'Switch to Dark Glass theme');
+  dom.themeToggleIcon.replaceChildren(createIconSvg(isDark ? 'sun' : 'moon'));
+  dom.themeToggleLabel.textContent = isDark ? 'Light Glass' : 'Dark Glass';
+
+  dom.accentSwatches.replaceChildren(
+    ...ACCENT_PRESETS.map((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const selected = state.preferences.accent === preset.id;
+      btn.className = `accent-swatch${selected ? ' is-selected' : ''}`;
+      btn.style.backgroundColor = preset.swatch;
+      btn.title = preset.label;
+      btn.setAttribute('aria-label', `${preset.label} accent`);
+      btn.setAttribute('aria-pressed', String(selected));
+      btn.addEventListener('click', () => {
+        state.preferences.accent = preset.id;
+        applyAppearance();
+        saveState();
+        renderAppearanceControls();
+      });
+      return btn;
+    })
+  );
+}
 
 function renderSidebar() {
   const { name, handle, isPro, bio, avatarId, customAvatarDataUrl } = state.profile;
@@ -593,6 +790,8 @@ function renderSidebar() {
   dom.proBtn.classList.toggle('is-pro-active', isPro);
   dom.proCardTitle.textContent = isPro ? 'Pro Member active' : 'Join Pro for free games.';
   dom.proCardSubtitle.textContent = isPro ? 'Manage plan & perks' : 'View membership plans';
+
+  renderAppearanceControls();
 
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     const isActive = btn.dataset.tab === ui.tab;
@@ -672,19 +871,61 @@ function getFilteredGames(onlyActive) {
     if (!onlyActive && ui.statusFilter !== 'All' && g.status !== ui.statusFilter) return false;
     if (ui.platformFilter !== 'All' && g.platform !== ui.platformFilter) return false;
     if (q) {
-      const hay = `${g.title} ${g.platform} ${g.genre} ${g.notes || ''}`.toLowerCase();
+      const hay = `${g.title} ${g.platform} ${g.genre} ${g.priority || ''} ${g.notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
+  const priorityRank = { High: 0, Normal: 1, Low: 2 };
   const sorted = [...filtered];
-  if (ui.sortBy === 'progress-desc') sorted.sort((a, b) => b.progress - a.progress);
+  if (ui.sortBy === 'priority') {
+    sorted.sort((a, b) => {
+      const diff = (priorityRank[a.priority] ?? 1) - (priorityRank[b.priority] ?? 1);
+      return diff !== 0 ? diff : (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+  } else if (ui.sortBy === 'rating-desc') {
+    sorted.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.updatedAt || 0) - (a.updatedAt || 0));
+  } else if (ui.sortBy === 'progress-desc') sorted.sort((a, b) => b.progress - a.progress);
   else if (ui.sortBy === 'progress-asc') sorted.sort((a, b) => a.progress - b.progress);
   else if (ui.sortBy === 'hours-desc') sorted.sort((a, b) => b.hours - a.hours);
   else if (ui.sortBy === 'title-asc') sorted.sort((a, b) => a.title.localeCompare(b.title));
   else sorted.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   return sorted;
+}
+
+function logQuickHour(gameId) {
+  const target = state.games.find((g) => g.id === gameId);
+  if (!target) return;
+  const prevHours = target.hours;
+  const prevStatus = target.status;
+  const prevUpdated = target.updatedAt;
+  const session = {
+    id: `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    hours: 1,
+    progress: target.progress,
+    note: 'Quick +1h session',
+    createdAt: Date.now()
+  };
+
+  target.hours = Math.round((Number(target.hours || 0) + 1) * 10) / 10;
+  if (target.status === 'Backlog') target.status = 'Playing';
+  target.sessions = [session, ...(Array.isArray(target.sessions) ? target.sessions : [])];
+  target.updatedAt = Date.now();
+  saveState();
+  renderApp();
+
+  showToast(`Logged +1h on ${target.title}`, 'Undo', () => {
+    const g = state.games.find((item) => item.id === gameId);
+    if (!g) return;
+    g.hours = prevHours;
+    g.status = prevStatus;
+    g.updatedAt = prevUpdated;
+    g.sessions = (g.sessions || []).filter((s) => s.id !== session.id);
+    saveState();
+    renderApp();
+    showToast('Session reverted');
+  });
 }
 
 function buildGameCard(game) {
@@ -710,7 +951,14 @@ function buildGameCard(game) {
   const parts = [game.platform];
   if (game.genre) parts.push(game.genre);
   parts.push(game.status);
-  parts.push(`${Number.isInteger(game.hours) ? game.hours : Number(game.hours).toFixed(1)}h`);
+  if ((game.status === 'Backlog' || game.status === 'Paused') && game.priority && game.priority !== 'Normal') {
+    parts.push(`${game.priority} priority`);
+  }
+  parts.push(formatHoursLabel(game.hours));
+  if (game.rating > 0) parts.push(`★ ${game.rating}/5`);
+  if (Array.isArray(game.sessions) && game.sessions.length > 0) {
+    parts.push(`${game.sessions.length} ${game.sessions.length === 1 ? 'session' : 'sessions'}`);
+  }
   meta.textContent = parts.join(' · ');
 
   info.append(titleRow, meta);
@@ -766,6 +1014,50 @@ function buildGameCard(game) {
 
   const actions = document.createElement('div');
   actions.className = 'card-actions';
+
+  const quickHourBtn = document.createElement('button');
+  quickHourBtn.type = 'button';
+  quickHourBtn.className = 'quick-hour-btn';
+  quickHourBtn.title = 'Quick log +1 hour';
+  quickHourBtn.setAttribute('aria-label', `Log 1 hour for ${game.title}`);
+  quickHourBtn.textContent = '+1h';
+  quickHourBtn.addEventListener('click', () => logQuickHour(game.id));
+  actions.append(quickHourBtn);
+
+  const historyBtn = document.createElement('button');
+  historyBtn.type = 'button';
+  historyBtn.className = 'icon-btn';
+  historyBtn.title = 'Play history & log session';
+  historyBtn.setAttribute('aria-label', `Open play history for ${game.title}`);
+  historyBtn.append(createIconSvg('history'));
+  historyBtn.addEventListener('click', () => openHistoryModal(game.id));
+  actions.append(historyBtn);
+
+  if (game.status === 'Backlog' || game.status === 'Paused') {
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'icon-btn';
+    playBtn.title = 'Start playing';
+    playBtn.setAttribute('aria-label', `Move ${game.title} to Active Games`);
+    playBtn.append(createIconSvg('play'));
+    playBtn.addEventListener('click', () => {
+      const target = state.games.find((g) => g.id === game.id);
+      if (!target) return;
+      const prevStatus = target.status;
+      target.status = 'Playing';
+      target.updatedAt = Date.now();
+      saveState();
+      renderApp();
+      showToast(`Moved ${target.title} to Active Games`, 'Undo', () => {
+        const g = state.games.find((item) => item.id === game.id);
+        if (!g) return;
+        g.status = prevStatus;
+        saveState();
+        renderApp();
+      });
+    });
+    actions.append(playBtn);
+  }
 
   if (game.status !== 'Completed') {
     const doneBtn = document.createElement('button');
@@ -1072,11 +1364,14 @@ function renderNewReleasesView() {
         platform: rel.platform,
         genre: rel.genre,
         status: rel.stage === 'Just Released' ? 'Playing' : 'Backlog',
+        priority: 'Normal',
         progress: 0,
         hours: 0,
+        rating: 0,
         coverId: rel.coverId,
         customCoverDataUrl: '',
         notes: rel.stage === 'Upcoming' ? `Launches ${rel.releaseWindow}.` : '',
+        sessions: [],
         updatedAt: Date.now()
       });
       saveState();
@@ -1129,7 +1424,15 @@ function closeModal(id) {
 }
 
 function closeAllModals() {
-  ['gameModalBackdrop', 'profileModalBackdrop', 'proModalBackdrop', 'confirmModalBackdrop', 'streamModalBackdrop'].forEach(closeModal);
+  [
+    'gameModalBackdrop',
+    'profileModalBackdrop',
+    'proModalBackdrop',
+    'confirmModalBackdrop',
+    'streamModalBackdrop',
+    'historyModalBackdrop',
+    'backlogPickerModalBackdrop'
+  ].forEach(closeModal);
 }
 
 function openMobileSidebar() {
@@ -1162,6 +1465,32 @@ function showToast(message, actionLabel, onAction) {
   ui.toastTimer = setTimeout(() => {
     dom.toast.hidden = true;
   }, 4200);
+}
+
+function renderStarPicker(container, value, onChange) {
+  const buttons = [1, 2, 3, 4, 5].map((star) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const filled = star <= value;
+    btn.className = `star-btn${filled ? ' is-filled' : ''}`;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(value === star));
+    btn.setAttribute('aria-label', `Rate ${star} out of 5 stars`);
+    btn.append(createIconSvg(filled ? 'star-filled' : 'star'));
+    btn.addEventListener('click', () => onChange(star === value ? 0 : star));
+    return btn;
+  });
+
+  if (value > 0) {
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'star-clear-btn';
+    clearBtn.textContent = 'Clear';
+    clearBtn.addEventListener('click', () => onChange(0));
+    buttons.push(clearBtn);
+  }
+
+  container.replaceChildren(...buttons);
 }
 
 // Game Add / Edit Modal
@@ -1204,6 +1533,13 @@ function syncModalProgressUI(value) {
   document.getElementById('modalProgressReadout').textContent = `${clamped}%`;
 }
 
+function renderGameRatingPicker() {
+  renderStarPicker(document.getElementById('gameRatingPicker'), ui.modalGameRating, (nextRating) => {
+    ui.modalGameRating = nextRating;
+    renderGameRatingPicker();
+  });
+}
+
 function openGameModal(game) {
   const isEdit = Boolean(game);
   document.getElementById('gameModalTitle').textContent = isEdit ? 'Edit Game' : 'Add Game';
@@ -1212,6 +1548,7 @@ function openGameModal(game) {
   document.getElementById('gameTitleInput').value = isEdit ? game.title : '';
   document.getElementById('gamePlatformInput').value = isEdit ? game.platform : state.profile.platform;
   document.getElementById('gameStatusInput').value = isEdit ? game.status : 'Playing';
+  document.getElementById('gamePriorityInput').value = isEdit ? (game.priority || 'Normal') : 'Normal';
   document.getElementById('gameGenreInput').value = isEdit ? game.genre : '';
   document.getElementById('gameHoursInput').value = isEdit ? String(game.hours) : '0';
   document.getElementById('gameNotesInput').value = isEdit ? game.notes || '' : '';
@@ -1223,7 +1560,9 @@ function openGameModal(game) {
 
   ui.selectedCoverId = isEdit ? game.coverId : 'cover-cyan';
   ui.pendingCustomCover = isEdit ? game.customCoverDataUrl || '' : '';
+  ui.modalGameRating = isEdit ? (game.rating || 0) : 0;
   syncModalProgressUI(isEdit ? game.progress : 0);
+  renderGameRatingPicker();
   renderCoverPicker();
 
   const delBtn = document.getElementById('modalDeleteGameBtn');
@@ -1383,6 +1722,197 @@ function openStreamModal(stream) {
   openModal('streamModalBackdrop');
 }
 
+// Play History & Session Log Modal
+function renderHistoryModal() {
+  const game = state.games.find((g) => g.id === ui.historyGameId);
+  if (!game) return;
+
+  document.getElementById('historyModalTitle').textContent = game.title;
+  document.getElementById('historyModalSubtitle').textContent = `${game.platform} · ${game.genre || 'Adventure'} · ${game.status}`;
+
+  const summary = document.getElementById('historySummary');
+  const ident = document.createElement('div');
+  ident.className = 'history-game-ident';
+  const coverWrap = document.createElement('div');
+  coverWrap.className = 'history-game-cover';
+  coverWrap.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title));
+
+  const identText = document.createElement('div');
+  const hTitle = document.createElement('div');
+  hTitle.className = 'history-game-title';
+  hTitle.textContent = `${formatHoursLabel(game.hours)} total · ${game.progress}% complete`;
+  const hMeta = document.createElement('div');
+  hMeta.className = 'history-game-meta';
+  const sessions = Array.isArray(game.sessions) ? game.sessions : [];
+  hMeta.textContent = `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} logged · ${game.priority || 'Normal'} priority`;
+  identText.append(hTitle, hMeta);
+  ident.append(coverWrap, identText);
+
+  const ratingBox = document.createElement('div');
+  ratingBox.className = 'star-rating-input';
+  ratingBox.setAttribute('role', 'radiogroup');
+  ratingBox.setAttribute('aria-label', `Rate ${game.title}`);
+  renderStarPicker(ratingBox, game.rating || 0, (nextRating) => {
+    game.rating = nextRating;
+    game.updatedAt = Date.now();
+    saveState();
+    renderHistoryModal();
+    renderApp();
+    showToast(nextRating > 0 ? `Rated ${game.title} ${nextRating}/5` : `Cleared rating for ${game.title}`);
+  });
+
+  summary.replaceChildren(ident, ratingBox);
+
+  document.getElementById('sessionProgressInput').value = String(game.progress);
+
+  const listEl = document.getElementById('historyList');
+  if (sessions.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'history-empty';
+    empty.textContent = 'No play sessions logged yet. Use +1h on any card or log a session above.';
+    listEl.replaceChildren(empty);
+    return;
+  }
+
+  const ordered = [...sessions].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  listEl.replaceChildren(
+    ...ordered.map((ses) => {
+      const row = document.createElement('div');
+      row.className = 'history-item';
+
+      const main = document.createElement('div');
+      main.className = 'history-item-main';
+      const top = document.createElement('div');
+      top.className = 'history-item-top';
+      top.textContent = `+${formatHoursLabel(ses.hours)} · Progress ${ses.progress}%`;
+      main.append(top);
+
+      if (ses.note) {
+        const note = document.createElement('p');
+        note.className = 'history-item-note';
+        note.textContent = ses.note;
+        main.append(note);
+      }
+
+      const dateEl = document.createElement('span');
+      dateEl.className = 'history-item-date';
+      dateEl.textContent = formatSessionDate(ses.createdAt);
+      main.append(dateEl);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'icon-btn icon-btn--danger';
+      delBtn.title = 'Remove session';
+      delBtn.setAttribute('aria-label', 'Remove play session');
+      delBtn.append(createIconSvg('trash'));
+      delBtn.addEventListener('click', () => {
+        game.sessions = (game.sessions || []).filter((item) => item.id !== ses.id);
+        game.hours = Math.max(0, Math.round((Number(game.hours || 0) - Number(ses.hours || 0)) * 10) / 10);
+        game.updatedAt = Date.now();
+        saveState();
+        renderHistoryModal();
+        renderApp();
+        showToast('Session removed');
+      });
+
+      row.append(main, delBtn);
+      return row;
+    })
+  );
+}
+
+function openHistoryModal(gameId) {
+  ui.historyGameId = gameId;
+  document.getElementById('sessionHoursInput').value = '1';
+  document.getElementById('sessionNoteInput').value = '';
+  renderHistoryModal();
+  openModal('historyModalBackdrop');
+}
+
+// Backlog Picker Modal
+function pickBacklogCandidate(excludeId = null) {
+  const poolAll = state.games.filter((g) => g.status === 'Backlog' || g.status === 'Paused');
+  if (poolAll.length === 0) return null;
+
+  const platformPool = ui.platformFilter !== 'All'
+    ? poolAll.filter((g) => g.platform === ui.platformFilter)
+    : poolAll;
+  const basePool = platformPool.length > 0 ? platformPool : poolAll;
+  const candidates = basePool.length > 1 && excludeId
+    ? basePool.filter((g) => g.id !== excludeId)
+    : basePool;
+
+  const weights = { High: 4, Normal: 2, Low: 1 };
+  const totalWeight = candidates.reduce((sum, g) => sum + (weights[g.priority] ?? 2), 0);
+  let roll = Math.random() * totalWeight;
+  for (const g of candidates) {
+    roll -= weights[g.priority] ?? 2;
+    if (roll <= 0) return g;
+  }
+  return candidates[0];
+}
+
+function renderBacklogPicker() {
+  const body = document.getElementById('backlogPickerBody');
+  const footer = document.getElementById('backlogPickerFooter');
+  const game = state.games.find((g) => g.id === ui.pickedBacklogId);
+
+  if (!game) {
+    footer.hidden = true;
+    body.replaceChildren(
+      buildEmptyState(
+        'No backlog or paused games',
+        'Add a game with Backlog or Paused status to get smart next-to-play picks.',
+        'Add Backlog Game',
+        () => {
+          closeModal('backlogPickerModalBackdrop');
+          openGameModal(null);
+          document.getElementById('gameStatusInput').value = 'Backlog';
+        }
+      )
+    );
+    return;
+  }
+
+  footer.hidden = false;
+  const card = document.createElement('div');
+  card.className = 'backlog-spotlight';
+
+  const cover = document.createElement('div');
+  cover.className = 'backlog-spotlight-cover';
+  cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title));
+
+  const info = document.createElement('div');
+  info.className = 'backlog-spotlight-info';
+
+  const title = document.createElement('h3');
+  title.className = 'backlog-spotlight-title';
+  title.textContent = game.title;
+
+  const meta = document.createElement('p');
+  meta.className = 'backlog-spotlight-meta';
+  meta.textContent = `${game.platform} · ${game.genre || 'Adventure'} · ${game.status} · ${game.priority || 'Normal'} priority · ${game.progress}%`;
+
+  info.append(title, meta);
+
+  if (game.notes) {
+    const notes = document.createElement('p');
+    notes.className = 'backlog-spotlight-notes';
+    notes.textContent = game.notes;
+    info.append(notes);
+  }
+
+  card.append(cover, info);
+  body.replaceChildren(card);
+}
+
+function openBacklogPicker() {
+  const pick = pickBacklogCandidate(null);
+  ui.pickedBacklogId = pick ? pick.id : null;
+  renderBacklogPicker();
+  openModal('backlogPickerModalBackdrop');
+}
+
 // ---------- Event Wiring ----------
 
 function wireEvents() {
@@ -1394,11 +1924,19 @@ function wireEvents() {
     });
   });
 
+  dom.themeToggleBtn.addEventListener('click', () => {
+    state.preferences.theme = state.preferences.theme === 'dark' ? 'light' : 'dark';
+    applyAppearance();
+    saveState();
+    renderAppearanceControls();
+  });
+
   dom.mobileMenuBtn.addEventListener('click', openMobileSidebar);
   dom.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
   document.getElementById('mobileProfileBtn').addEventListener('click', openProfileModal);
   document.getElementById('openProfileBtn').addEventListener('click', openProfileModal);
   dom.proBtn.addEventListener('click', openProModal);
+  dom.pickNextBtn.addEventListener('click', openBacklogPicker);
   dom.addGameBtn.addEventListener('click', () => openGameModal(null));
 
   dom.searchInput.addEventListener('input', () => {
@@ -1498,9 +2036,11 @@ function wireEvents() {
       title,
       platform: document.getElementById('gamePlatformInput').value,
       status,
+      priority: document.getElementById('gamePriorityInput').value,
       genre: document.getElementById('gameGenreInput').value.trim() || 'Adventure',
       hours: Math.max(0, Number(document.getElementById('gameHoursInput').value) || 0),
       progress,
+      rating: ui.modalGameRating,
       coverId: ui.selectedCoverId,
       customCoverDataUrl: ui.pendingCustomCover,
       notes: document.getElementById('gameNotesInput').value.trim(),
@@ -1512,7 +2052,7 @@ function wireEvents() {
       if (target) Object.assign(target, payload);
       showToast(`Updated ${title}`);
     } else {
-      state.games.unshift({ id: `game-${Date.now()}`, ...payload });
+      state.games.unshift({ id: `game-${Date.now()}`, sessions: [], ...payload });
       showToast(`Added ${title}`);
     }
 
@@ -1561,6 +2101,41 @@ function wireEvents() {
     showToast('Profile saved');
   });
 
+  document.getElementById('importDataInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.games)) {
+        showToast('Invalid backup file. Expected an FM Glass JSON export.');
+        return;
+      }
+      const nextState = normalizeState(parsed);
+      closeModal('profileModalBackdrop');
+      document.getElementById('confirmModalTitle').textContent = 'Import Backup';
+      document.getElementById('confirmModalCopy').textContent = `Replace your current tracker with ${nextState.games.length} games from "${file.name}"?`;
+      document.getElementById('confirmActionBtn').textContent = 'Import Data';
+      ui.confirmCallback = () => {
+        state = nextState;
+        ui.search = '';
+        dom.searchInput.value = '';
+        ui.platformFilter = 'All';
+        ui.statusFilter = 'All';
+        ui.streamFilter = 'All';
+        ui.releaseFilter = 'All';
+        applyAppearance();
+        saveState();
+        renderApp();
+        showToast(`Imported ${state.games.length} games from backup`);
+      };
+      openModal('confirmModalBackdrop');
+    } catch {
+      showToast('Could not read JSON file. Check that it is valid JSON.');
+    }
+  });
+
   document.getElementById('exportDataBtn').addEventListener('click', () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1585,11 +2160,68 @@ function wireEvents() {
       ui.statusFilter = 'All';
       ui.streamFilter = 'All';
       ui.releaseFilter = 'All';
+      applyAppearance();
       saveState();
       renderApp();
       showToast('Demo data restored');
     };
     openModal('confirmModalBackdrop');
+  });
+
+  // Session Log Form & Quick Duration
+  document.querySelectorAll('[data-session-hours]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('sessionHoursInput').value = btn.dataset.sessionHours;
+    });
+  });
+
+  document.getElementById('sessionLogForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const game = state.games.find((g) => g.id === ui.historyGameId);
+    if (!game) return;
+    const hours = Math.max(0.5, Math.min(99, Number(document.getElementById('sessionHoursInput').value) || 0));
+    const progress = Math.max(0, Math.min(100, Math.round(Number(document.getElementById('sessionProgressInput').value) || 0)));
+    const note = document.getElementById('sessionNoteInput').value.trim();
+
+    const session = {
+      id: `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      hours,
+      progress,
+      note,
+      createdAt: Date.now()
+    };
+
+    game.sessions = [session, ...(Array.isArray(game.sessions) ? game.sessions : [])];
+    game.hours = Math.round((Number(game.hours || 0) + hours) * 10) / 10;
+    game.progress = progress;
+    if (progress === 100) game.status = 'Completed';
+    else if (game.status === 'Backlog') game.status = 'Playing';
+    game.updatedAt = Date.now();
+
+    document.getElementById('sessionNoteInput').value = '';
+    saveState();
+    renderHistoryModal();
+    renderApp();
+    showToast(`Logged +${formatHoursLabel(hours)} for ${game.title}`);
+  });
+
+  // Backlog Picker Modal
+  document.getElementById('rerollBacklogBtn').addEventListener('click', () => {
+    const nextPick = pickBacklogCandidate(ui.pickedBacklogId);
+    ui.pickedBacklogId = nextPick ? nextPick.id : null;
+    renderBacklogPicker();
+  });
+
+  document.getElementById('startPickedGameBtn').addEventListener('click', () => {
+    const game = state.games.find((g) => g.id === ui.pickedBacklogId);
+    if (!game) return;
+    game.status = 'Playing';
+    game.updatedAt = Date.now();
+    ui.tab = 'games';
+    saveState();
+    closeModal('backlogPickerModalBackdrop');
+    renderApp();
+    showToast(`Now playing ${game.title}`);
   });
 
   // Confirm modal
@@ -1637,11 +2269,14 @@ function wireEvents() {
       platform: st.gamePlatform,
       genre: st.genre,
       status: 'Backlog',
+      priority: 'Normal',
       progress: 0,
       hours: 0,
+      rating: 0,
       coverId: 'cover-cyan',
       customCoverDataUrl: '',
       notes: `Discovered via ${st.streamer} on ${st.platform}.`,
+      sessions: [],
       updatedAt: Date.now()
     });
     saveState();
@@ -1651,5 +2286,6 @@ function wireEvents() {
   });
 }
 
+applyAppearance();
 wireEvents();
 renderApp();

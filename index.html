@@ -81,13 +81,23 @@
           </nav>
         </div>
 
-        <button type="button" class="pro" id="openProBtn" aria-label="Open membership plans">
-          <div class="pro-copy">
-            <h2 id="proCardTitle">Join Pro for free games.</h2>
-            <p id="proCardSubtitle">View membership plans</p>
+        <div class="dashboard-bottom">
+          <div class="appearance-bar" aria-label="Appearance settings">
+            <button type="button" class="theme-toggle-btn" id="themeToggleBtn" aria-label="Toggle dark glass theme" aria-pressed="false">
+              <span class="theme-toggle-icon" id="themeToggleIcon" aria-hidden="true"></span>
+              <span id="themeToggleLabel">Dark Glass</span>
+            </button>
+            <div class="accent-swatches" id="accentSwatches" role="group" aria-label="Accent color preset"></div>
           </div>
-          <img src="./images/controller.png" alt="" referrerpolicy="no-referrer" />
-        </button>
+
+          <button type="button" class="pro" id="openProBtn" aria-label="Open membership plans">
+            <div class="pro-copy">
+              <h2 id="proCardTitle">Join Pro for free games.</h2>
+              <p id="proCardSubtitle">View membership plans</p>
+            </div>
+            <img src="./images/controller.png" alt="" referrerpolicy="no-referrer" />
+          </button>
+        </div>
       </aside>
 
       <!-- Main Workspace -->
@@ -98,8 +108,18 @@
             <p class="header-subtitle" id="viewSubtitle">Track live progress across the games you are playing now.</p>
           </div>
           <div class="header-actions">
+            <button type="button" class="btn btn-secondary" id="pickNextBtn" title="Suggest a game from your backlog">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 3h5v5" />
+                <path d="M4 20 21 3" />
+                <path d="M21 16v5h-5" />
+                <path d="M15 15l6 6" />
+                <path d="M4 4l5 5" />
+              </svg>
+              <span>Pick Next</span>
+            </button>
             <button type="button" class="btn btn-primary" id="addGameBtn">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
               </svg>
               <span>Add Game</span>
@@ -154,6 +174,8 @@
               <span class="sr-only">Sort games</span>
               <select id="sortSelect" aria-label="Sort games">
                 <option value="recent">Recently updated</option>
+                <option value="priority">Backlog priority</option>
+                <option value="rating-desc">Highest rated</option>
                 <option value="progress-desc">Highest progress</option>
                 <option value="progress-asc">Lowest progress</option>
                 <option value="hours-desc">Most hours</option>
@@ -240,9 +262,23 @@
           </label>
 
           <label class="form-field">
+            <span>Backlog Priority</span>
+            <select id="gamePriorityInput">
+              <option value="High">High</option>
+              <option value="Normal">Normal</option>
+              <option value="Low">Low</option>
+            </select>
+          </label>
+
+          <label class="form-field">
             <span>Hours Played</span>
             <input type="number" id="gameHoursInput" min="0" max="9999" step="0.5" value="0" />
           </label>
+
+          <div class="form-field">
+            <span>Rating</span>
+            <div class="star-rating-input" id="gameRatingPicker" role="radiogroup" aria-label="Rate game out of 5 stars"></div>
+          </div>
 
           <div class="form-field form-field--full">
             <div class="field-label-row">
@@ -344,6 +380,10 @@
         <div class="data-utilities">
           <span class="helper-text">Local storage controls</span>
           <div class="utility-buttons">
+            <label class="btn btn-secondary btn-sm file-label">
+              <input type="file" id="importDataInput" accept="application/json,.json" hidden />
+              <span>Import JSON</span>
+            </label>
             <button type="button" class="btn btn-secondary btn-sm" id="exportDataBtn">Export JSON</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" id="resetDataBtn">Reset Demo Data</button>
           </div>
@@ -447,6 +487,84 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-close-modal="streamModalBackdrop">Close</button>
         <button type="button" class="btn btn-primary" id="streamTrackGameBtn">Track Game in Library</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Play History & Session Log Modal -->
+  <div class="modal-backdrop" id="historyModalBackdrop" hidden>
+    <div class="modal-panel modal-panel--wide" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="historyModalTitle">Play History</h2>
+          <p class="modal-subtitle" id="historyModalSubtitle">Log sessions, rate this game, and review your timeline.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="historyModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="history-summary" id="historySummary"></div>
+
+      <form id="sessionLogForm" class="session-form" novalidate>
+        <div class="session-form-head">
+          <h3>Log Play Session</h3>
+          <div class="quick-duration-group" role="group" aria-label="Quick session hours">
+            <button type="button" class="nudge-btn" data-session-hours="0.5">+0.5h</button>
+            <button type="button" class="nudge-btn" data-session-hours="1">+1h</button>
+            <button type="button" class="nudge-btn" data-session-hours="2">+2h</button>
+            <button type="button" class="nudge-btn" data-session-hours="3">+3h</button>
+          </div>
+        </div>
+        <div class="session-form-grid">
+          <label class="form-field">
+            <span>Session Hours</span>
+            <input type="number" id="sessionHoursInput" min="0.5" max="99" step="0.5" value="1" required />
+          </label>
+          <label class="form-field">
+            <span>Progress After (%)</span>
+            <input type="number" id="sessionProgressInput" min="0" max="100" step="1" value="0" />
+          </label>
+          <label class="form-field form-field--full">
+            <span>Session Note</span>
+            <input type="text" id="sessionNoteInput" maxlength="160" placeholder="e.g. Cleared boss fight or co-op chapter" />
+          </label>
+        </div>
+        <div class="session-form-actions">
+          <button type="submit" class="btn btn-primary btn-sm">Log Session</button>
+        </div>
+      </form>
+
+      <div class="history-list-wrap">
+        <h3 class="history-list-heading">Recent Sessions</h3>
+        <div class="history-list" id="historyList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backlog Pick Next Modal -->
+  <div class="modal-backdrop" id="backlogPickerModalBackdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="backlogPickerTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="backlogPickerTitle">Next Up from Backlog</h2>
+          <p class="modal-subtitle">Weighted by backlog priority across your unplayed and paused games.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="backlogPickerModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="backlogPickerBody" class="backlog-picker-body"></div>
+      <div class="modal-footer" id="backlogPickerFooter">
+        <button type="button" class="btn btn-secondary" id="rerollBacklogBtn">Roll Again</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-secondary" data-close-modal="backlogPickerModalBackdrop">Close</button>
+          <button type="button" class="btn btn-primary" id="startPickedGameBtn">Start Playing</button>
+        </div>
       </div>
     </div>
   </div>
