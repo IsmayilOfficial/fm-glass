@@ -548,6 +548,7 @@ let ui = {
   releaseFilter: 'All',
   streamFilter: 'All',
   achievementFilter: 'All',
+  platformChartMetric: 'hours',
   sortBy: 'recent',
   selectedCoverId: 'assassins',
   pendingCustomCover: '',
@@ -934,6 +935,7 @@ const dom = {
   achievementToastEmblem: document.getElementById('achievementToastEmblem'),
   achievementToastTitle: document.getElementById('achievementToastTitle'),
   achievementToastDesc: document.getElementById('achievementToastDesc'),
+  d3Tooltip: document.getElementById('d3ChartTooltip'),
   toast: document.getElementById('toast'),
   toastMessage: document.getElementById('toastMessage'),
   toastActionBtn: document.getElementById('toastActionBtn')
@@ -1982,51 +1984,10 @@ function renderStatsView() {
   chartPanel.append(cHead, chartWrap);
   wrap.append(chartPanel);
 
-  // Platform Hours + Status Breakdown Grid
-  const twoGrid = document.createElement('div');
-  twoGrid.className = 'stats-grid-two';
+  // D3 Platform Hours Breakdown (Donut + Horizontal Bar)
+  wrap.append(buildPlatformD3Panel());
 
-  const platformPanel = document.createElement('section');
-  platformPanel.className = 'stats-panel';
-  const pHead = document.createElement('div');
-  pHead.className = 'stats-panel-head';
-  const pTitle = document.createElement('h2');
-  pTitle.textContent = 'Hours by Platform';
-  pHead.append(pTitle);
-
-  const pList = document.createElement('div');
-  pList.className = 'breakdown-list';
-  const platformTotals = ['PS5', 'PC', 'Xbox', 'Switch'].map((plat) => ({
-    plat,
-    hours: Math.round(
-      state.games.filter((g) => g.platform === plat).reduce((sum, g) => sum + Number(g.hours || 0), 0) * 10
-    ) / 10,
-    count: state.games.filter((g) => g.platform === plat).length
-  }));
-  const maxPlatHours = Math.max(1, ...platformTotals.map((p) => p.hours));
-  platformTotals.forEach((p) => {
-    const row = document.createElement('div');
-    row.className = 'breakdown-row';
-    const meta = document.createElement('div');
-    meta.className = 'breakdown-meta';
-    const lbl = document.createElement('span');
-    lbl.className = 'breakdown-label';
-    lbl.textContent = `${p.plat} · ${p.count} ${p.count === 1 ? 'game' : 'games'}`;
-    const val = document.createElement('span');
-    val.className = 'breakdown-value';
-    val.textContent = formatHoursLabel(p.hours);
-    meta.append(lbl, val);
-    const track = document.createElement('div');
-    track.className = 'meter-track';
-    const fill = document.createElement('div');
-    fill.className = 'meter-fill';
-    fill.style.width = `${p.hours > 0 ? Math.max(4, (p.hours / maxPlatHours) * 100) : 0}%`;
-    track.append(fill);
-    row.append(meta, track);
-    pList.append(row);
-  });
-  platformPanel.append(pHead, pList);
-
+  // Library Status Mix (Compact Full-Width Strip)
   const statusPanel = document.createElement('section');
   statusPanel.className = 'stats-panel';
   const sHead = document.createElement('div');
@@ -2041,7 +2002,7 @@ function renderStatsView() {
   const stacked = document.createElement('div');
   stacked.className = 'status-stacked-bar';
   const legend = document.createElement('div');
-  legend.className = 'status-legend';
+  legend.className = 'status-legend status-legend--wide';
   const statusDefs = [
     ['Playing', 'status-seg--playing'],
     ['Completed', 'status-seg--completed'],
@@ -2071,8 +2032,7 @@ function renderStatsView() {
     legend.append(li);
   });
   statusPanel.append(sHead, stacked, legend);
-  twoGrid.append(platformPanel, statusPanel);
-  wrap.append(twoGrid);
+  wrap.append(statusPanel);
 
   // Top Genres + Top Rated Games
   const bottomGrid = document.createElement('div');
@@ -2144,6 +2104,409 @@ function renderStatsView() {
   wrap.append(buildAchievementsPanel());
 
   dom.contentArea.replaceChildren(wrap);
+}
+
+const PLATFORM_COLOR_VARS = {
+  PS5: 'var(--plat-ps5)',
+  PC: 'var(--plat-pc)',
+  Xbox: 'var(--plat-xbox)',
+  Switch: 'var(--plat-switch)'
+};
+
+function hideD3Tooltip() {
+  if (dom.d3Tooltip) dom.d3Tooltip.hidden = true;
+}
+
+function showD3Tooltip(event, datum, metric) {
+  if (!dom.d3Tooltip) return;
+  const titleEl = document.createElement('strong');
+  titleEl.className = 'd3-tooltip-title';
+  const swatch = document.createElement('span');
+  swatch.className = 'd3-tooltip-swatch';
+  swatch.style.background = datum.color;
+  titleEl.append(swatch, document.createTextNode(datum.plat));
+
+  const lines = [
+    `${formatHoursLabel(datum.hours)} played (${datum.hoursShare}%)`,
+    `${datum.count} ${datum.count === 1 ? 'game' : 'games'}`,
+    `${formatHoursLabel(datum.avgHours)} avg per game`
+  ];
+  const metricLine = metric === 'games'
+    ? `${datum.share}% of total games`
+    : metric === 'avg'
+      ? `${datum.share}% of avg total`
+      : '';
+  if (metricLine) lines.push(metricLine);
+
+  const list = document.createElement('div');
+  list.className = 'd3-tooltip-lines';
+  lines.forEach((txt) => {
+    const row = document.createElement('span');
+    row.textContent = txt;
+    list.append(row);
+  });
+
+  dom.d3Tooltip.replaceChildren(titleEl, list);
+  dom.d3Tooltip.hidden = false;
+
+  const pad = 14;
+  const rect = dom.d3Tooltip.getBoundingClientRect();
+  let x = (event?.clientX || window.innerWidth / 2) + pad;
+  let y = (event?.clientY || window.innerHeight / 2) - rect.height - 10;
+  if (x + rect.width > window.innerWidth - 12) x = window.innerWidth - rect.width - 12;
+  if (x < 12) x = 12;
+  if (y < 12) y = (event?.clientY || 0) + pad;
+  dom.d3Tooltip.style.left = `${x}px`;
+  dom.d3Tooltip.style.top = `${y}px`;
+}
+
+function buildPlatformD3Panel() {
+  const metric = ui.platformChartMetric || 'hours';
+  const known = ['PS5', 'PC', 'Xbox', 'Switch'];
+  const extra = [...new Set(state.games.map((g) => g.platform).filter((p) => p && !known.includes(p)))];
+  const platforms = [...known, ...extra];
+
+  const rawRows = platforms.map((plat) => {
+    const subset = state.games.filter((g) => g.platform === plat);
+    const hours = Math.round(subset.reduce((sum, g) => sum + Number(g.hours || 0), 0) * 10) / 10;
+    const count = subset.length;
+    const avgHours = count > 0 ? Math.round((hours / count) * 10) / 10 : 0;
+    return {
+      plat,
+      hours,
+      count,
+      avgHours,
+      color: PLATFORM_COLOR_VARS[plat] || 'var(--range-1)'
+    };
+  });
+
+  const totalHoursAll = Math.max(0, rawRows.reduce((s, r) => s + r.hours, 0));
+  const data = rawRows.map((r) => ({
+    ...r,
+    value: metric === 'games' ? r.count : metric === 'avg' ? r.avgHours : r.hours,
+    hoursShare: totalHoursAll > 0 ? Math.round((r.hours / totalHoursAll) * 100) : 0
+  }));
+
+  const totalMetric = Math.round(data.reduce((s, d) => s + d.value, 0) * 10) / 10;
+  data.forEach((d) => {
+    d.share = totalMetric > 0 ? Math.round((d.value / totalMetric) * 100) : 0;
+  });
+
+  const overallAvg = state.games.length > 0
+    ? Math.round((totalHoursAll / state.games.length) * 10) / 10
+    : 0;
+  const formatValue = (val) => (metric === 'games' ? String(val) : formatHoursLabel(val));
+  const centerDefaultVal = metric === 'games'
+    ? String(state.games.length)
+    : metric === 'avg'
+      ? formatHoursLabel(overallAvg)
+      : formatHoursLabel(totalHoursAll);
+  const centerDefaultSub = metric === 'games'
+    ? 'Total Games'
+    : metric === 'avg'
+      ? 'Avg / Game'
+      : 'Total Hours';
+
+  const panel = document.createElement('section');
+  panel.className = 'stats-panel d3-platform-panel';
+  panel.id = 'platformBreakdownPanel';
+
+  const head = document.createElement('div');
+  head.className = 'stats-panel-head d3-panel-head';
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'achievements-title-wrap';
+  const title = document.createElement('h2');
+  title.textContent = 'Platform Breakdown';
+  const meta = document.createElement('span');
+  meta.className = 'stats-panel-meta';
+  meta.textContent = metric === 'games'
+    ? 'Games tracked across platforms (D3.js)'
+    : metric === 'avg'
+      ? 'Average hours per game by platform (D3.js)'
+      : 'Hours played per gaming platform (D3.js)';
+  titleWrap.append(title, meta);
+
+  const metricToggle = document.createElement('div');
+  metricToggle.className = 'filter-group d3-metric-toggle';
+  metricToggle.setAttribute('role', 'group');
+  metricToggle.setAttribute('aria-label', 'Platform chart metric');
+  [
+    ['hours', 'Hours'],
+    ['games', 'Games'],
+    ['avg', 'Avg / Game']
+  ].forEach(([id, label]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-btn${metric === id ? ' is-active' : ''}`;
+    btn.textContent = label;
+    btn.setAttribute('aria-pressed', String(metric === id));
+    btn.addEventListener('click', () => {
+      hideD3Tooltip();
+      ui.platformChartMetric = id;
+      renderStatsView();
+    });
+    metricToggle.append(btn);
+  });
+  head.append(titleWrap, metricToggle);
+
+  const chartGrid = document.createElement('div');
+  chartGrid.className = 'd3-platform-grid';
+
+  const donutHost = document.createElement('div');
+  donutHost.className = 'd3-donut-host';
+  const barHost = document.createElement('div');
+  barHost.className = 'd3-bar-host';
+
+  const legend = document.createElement('div');
+  legend.className = 'd3-platform-legend';
+
+  chartGrid.append(donutHost, barHost);
+  panel.append(head, chartGrid, legend);
+
+  const d3Lib = window.d3;
+  if (!d3Lib) {
+    const fallback = document.createElement('p');
+    fallback.className = 'helper-text';
+    fallback.textContent = 'Chart library unavailable. Refresh the page to load D3 charts.';
+    chartGrid.replaceChildren(fallback);
+    return panel;
+  }
+
+  // ---- D3 Donut Chart ----
+  const donutSize = 220;
+  const radius = 84;
+  const innerRadius = 56;
+  const arcBase = d3Lib.arc().innerRadius(innerRadius).outerRadius(radius).cornerRadius(7);
+  const arcHover = d3Lib.arc().innerRadius(innerRadius).outerRadius(radius + 7).cornerRadius(7);
+
+  const donutSvg = d3Lib.select(donutHost)
+    .append('svg')
+    .attr('viewBox', `0 0 ${donutSize} ${donutSize}`)
+    .attr('class', 'd3-donut-svg')
+    .attr('role', 'img')
+    .attr('aria-label', 'Donut chart of gaming hours by platform');
+
+  const gDonut = donutSvg.append('g')
+    .attr('transform', `translate(${donutSize / 2}, ${donutSize / 2})`);
+
+  const nonZero = data.filter((d) => d.value > 0);
+  if (nonZero.length === 0) {
+    gDonut.append('circle')
+      .attr('r', (radius + innerRadius) / 2)
+      .attr('fill', 'none')
+      .attr('stroke', 'var(--range-track)')
+      .attr('stroke-width', radius - innerRadius);
+  }
+
+  const pie = d3Lib.pie()
+    .sort(null)
+    .value((d) => d.value)
+    .padAngle(nonZero.length > 1 ? 0.035 : 0);
+
+  const arcs = gDonut.selectAll('path.d3-slice')
+    .data(nonZero.length > 0 ? pie(nonZero) : [])
+    .enter()
+    .append('path')
+    .attr('class', 'd3-slice')
+    .attr('fill', (d) => d.data.color)
+    .attr('tabindex', 0)
+    .attr('aria-label', (d) => `${d.data.plat}: ${formatValue(d.data.value)}, ${d.data.share}%`)
+    .attr('d', arcBase)
+    .style('cursor', 'pointer')
+    .transition()
+    .duration(480)
+    .attrTween('d', function (d) {
+      const interp = d3Lib.interpolate({ startAngle: d.startAngle, endAngle: d.startAngle }, d);
+      return (t) => arcBase(interp(t));
+    });
+  void arcs;
+
+  const centerVal = gDonut.append('text')
+    .attr('class', 'd3-donut-value')
+    .attr('text-anchor', 'middle')
+    .attr('dy', '-0.05em')
+    .text(centerDefaultVal);
+
+  const centerSub = gDonut.append('text')
+    .attr('class', 'd3-donut-label')
+    .attr('text-anchor', 'middle')
+    .attr('dy', '1.45em')
+    .text(centerDefaultSub);
+
+  // ---- D3 Horizontal Bar Chart ----
+  const barW = 460;
+  const rowH = 52;
+  const margin = { top: 8, right: 86, bottom: 26, left: 66 };
+  const innerW = barW - margin.left - margin.right;
+  const innerH = data.length * rowH;
+  const barH = innerH + margin.top + margin.bottom;
+
+  const xScale = d3Lib.scaleLinear()
+    .domain([0, Math.max(1, d3Lib.max(data, (d) => d.value) || 0) * 1.1])
+    .nice(4)
+    .range([0, innerW]);
+
+  const yScale = d3Lib.scaleBand()
+    .domain(data.map((d) => d.plat))
+    .range([0, innerH])
+    .padding(0.38);
+
+  const barSvg = d3Lib.select(barHost)
+    .append('svg')
+    .attr('viewBox', `0 0 ${barW} ${barH}`)
+    .attr('class', 'd3-bar-svg')
+    .attr('role', 'img')
+    .attr('aria-label', 'Horizontal bar chart comparing hours played across platforms');
+
+  const gBar = barSvg.append('g')
+    .attr('transform', `translate(${margin.left}, ${margin.top})`);
+
+  // Vertical dashed gridlines + bottom tick labels
+  const ticks = xScale.ticks(4);
+  gBar.selectAll('line.d3-grid-line')
+    .data(ticks)
+    .enter()
+    .append('line')
+    .attr('class', 'd3-grid-line')
+    .attr('x1', (t) => xScale(t))
+    .attr('x2', (t) => xScale(t))
+    .attr('y1', 0)
+    .attr('y2', innerH);
+
+  gBar.selectAll('text.d3-axis-tick')
+    .data(ticks)
+    .enter()
+    .append('text')
+    .attr('class', 'd3-axis-tick')
+    .attr('x', (t) => xScale(t))
+    .attr('y', innerH + 18)
+    .attr('text-anchor', 'middle')
+    .text((t) => (metric === 'games' ? String(t) : `${t}h`));
+
+  const barGroups = gBar.selectAll('g.d3-bar-row')
+    .data(data)
+    .enter()
+    .append('g')
+    .attr('class', 'd3-bar-row')
+    .attr('transform', (d) => `translate(0, ${yScale(d.plat)})`)
+    .attr('tabindex', 0)
+    .attr('aria-label', (d) => `${d.plat}: ${formatValue(d.value)} (${d.count} games)`)
+    .style('cursor', 'pointer');
+
+  barGroups.append('text')
+    .attr('class', 'd3-bar-plat')
+    .attr('x', -12)
+    .attr('y', yScale.bandwidth() / 2)
+    .attr('dy', '0.35em')
+    .attr('text-anchor', 'end')
+    .text((d) => d.plat);
+
+  barGroups.append('rect')
+    .attr('class', 'd3-bar-track')
+    .attr('x', 0)
+    .attr('y', 0)
+    .attr('width', innerW)
+    .attr('height', yScale.bandwidth())
+    .attr('rx', 8);
+
+  barGroups.append('rect')
+    .attr('class', 'd3-bar-fill')
+    .attr('x', 0)
+    .attr('y', 0)
+    .attr('height', yScale.bandwidth())
+    .attr('rx', 8)
+    .attr('fill', (d) => d.color)
+    .attr('width', 0)
+    .transition()
+    .duration(460)
+    .attr('width', (d) => (d.value > 0 ? Math.max(8, xScale(d.value)) : 0));
+
+  barGroups.append('text')
+    .attr('class', 'd3-bar-val')
+    .attr('x', innerW + 10)
+    .attr('y', yScale.bandwidth() / 2)
+    .attr('dy', '0.35em')
+    .text((d) => (metric === 'games'
+      ? `${d.count} (${d.share}%)`
+      : `${formatValue(d.value)} · ${d.share}%`));
+
+  // ---- Interactive Legend Pills ----
+  const legendItems = data.map((d) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'd3-legend-pill';
+    btn.dataset.plat = d.plat;
+    const dot = document.createElement('span');
+    dot.className = 'd3-legend-dot';
+    dot.style.background = d.color;
+    const name = document.createElement('span');
+    name.textContent = d.plat;
+    const stat = document.createElement('strong');
+    stat.textContent = formatValue(d.value);
+    btn.append(dot, name, stat);
+    legend.append(btn);
+    return btn;
+  });
+
+  // ---- Synchronized Highlight Handler ----
+  function setActivePlatform(plat, event) {
+    if (!plat) {
+      gDonut.selectAll('path.d3-slice')
+        .interrupt()
+        .style('opacity', 1)
+        .transition()
+        .duration(140)
+        .attr('d', arcBase);
+      gBar.selectAll('g.d3-bar-row').style('opacity', 1);
+      legendItems.forEach((b) => b.classList.remove('is-active'));
+      centerVal.text(centerDefaultVal);
+      centerSub.text(centerDefaultSub);
+      hideD3Tooltip();
+      return;
+    }
+
+    const match = data.find((d) => d.plat === plat);
+    if (!match) return;
+
+    gDonut.selectAll('path.d3-slice')
+      .interrupt()
+      .style('opacity', (d) => (d.data.plat === plat ? 1 : 0.35))
+      .transition()
+      .duration(140)
+      .attr('d', (d) => (d.data.plat === plat ? arcHover(d) : arcBase(d)));
+
+    gBar.selectAll('g.d3-bar-row')
+      .style('opacity', (d) => (d.plat === plat ? 1 : 0.4));
+
+    legendItems.forEach((b) => b.classList.toggle('is-active', b.dataset.plat === plat));
+    centerVal.text(formatValue(match.value));
+    centerSub.text(`${match.plat} · ${match.share}%`);
+    if (event) showD3Tooltip(event, match, metric);
+  }
+
+  gDonut.selectAll('path.d3-slice')
+    .on('pointerenter', (event, d) => setActivePlatform(d.data.plat, event))
+    .on('pointermove', (event, d) => showD3Tooltip(event, d.data, metric))
+    .on('pointerleave', () => setActivePlatform(null))
+    .on('focus', (event, d) => setActivePlatform(d.data.plat, null))
+    .on('blur', () => setActivePlatform(null));
+
+  barGroups
+    .on('pointerenter', (event, d) => setActivePlatform(d.plat, event))
+    .on('pointermove', (event, d) => showD3Tooltip(event, d, metric))
+    .on('pointerleave', () => setActivePlatform(null))
+    .on('focus', (_event, d) => setActivePlatform(d.plat, null))
+    .on('blur', () => setActivePlatform(null));
+
+  legendItems.forEach((btn) => {
+    const plat = btn.dataset.plat;
+    btn.addEventListener('pointerenter', (e) => setActivePlatform(plat, e));
+    btn.addEventListener('pointerleave', () => setActivePlatform(null));
+    btn.addEventListener('focus', () => setActivePlatform(plat, null));
+    btn.addEventListener('blur', () => setActivePlatform(null));
+  });
+
+  return panel;
 }
 
 function createBadgeIconSvg(iconName, size = 20) {
@@ -2377,6 +2740,7 @@ function jumpToAchievements() {
 }
 
 function renderApp() {
+  hideD3Tooltip();
   const headings = {
     games: ['Active Games', 'Track live progress across the games you are playing now.'],
     library: ['Game Library', 'Browse, filter, and organize your full game collection.'],

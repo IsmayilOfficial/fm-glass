@@ -59,6 +59,10 @@
 
   --glass-border: rgba(255, 255, 255, 0.72);
   --control-border: rgba(31, 60, 97, 0.14);
+  --plat-ps5: #2563eb;
+  --plat-pc: #0d9488;
+  --plat-xbox: #16a34a;
+  --plat-switch: #e11d48;
   --hairline: rgba(31, 60, 97, 0.11);
   --range-track: rgba(31, 60, 97, 0.12);
   --shadow-shell: 0 24px 60px rgba(17, 78, 92, 0.16);
@@ -186,6 +190,10 @@
 
   --glass-border: rgba(255, 255, 255, 0.13);
   --control-border: rgba(255, 255, 255, 0.14);
+  --plat-ps5: #60a5fa;
+  --plat-pc: #2dd4bf;
+  --plat-xbox: #4ade80;
+  --plat-switch: #fb7185;
   --hairline: rgba(255, 255, 255, 0.11);
   --range-track: rgba(255, 255, 255, 0.16);
   --shadow-shell: 0 24px 64px rgba(0, 0, 0, 0.48);
@@ -2985,7 +2993,214 @@ img {
   color: rgba(255, 255, 255, 0.78);
 }
 
+/* D3 Platform Breakdown Charts */
+.d3-platform-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.d3-panel-head {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.d3-metric-toggle {
+  flex-shrink: 0;
+}
+
+.d3-platform-grid {
+  display: grid;
+  grid-template-columns: minmax(190px, 230px) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+}
+
+.d3-donut-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.d3-donut-svg {
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  overflow: visible;
+}
+
+.d3-donut-value {
+  font-size: 1.38rem;
+  font-weight: 700;
+  fill: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.d3-donut-label {
+  font-size: 0.72rem;
+  font-weight: 500;
+  fill: var(--ink-muted);
+}
+
+.d3-slice,
+.d3-bar-row {
+  transition: opacity 150ms var(--ease-out);
+}
+
+.d3-slice:focus-visible,
+.d3-bar-row:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.d3-bar-host {
+  width: 100%;
+  min-width: 0;
+}
+
+.d3-bar-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.d3-grid-line {
+  stroke: var(--hairline);
+  stroke-dasharray: 3 3;
+}
+
+.d3-axis-tick {
+  font-size: 11px;
+  fill: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.d3-bar-plat {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--ink-primary);
+}
+
+.d3-bar-track {
+  fill: var(--range-track);
+}
+
+.d3-bar-val {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.d3-platform-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--hairline);
+}
+
+.d3-legend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.d3-legend-pill strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.d3-legend-pill:hover,
+.d3-legend-pill.is-active {
+  background: var(--surface-active);
+  border-color: var(--accent-border);
+  color: var(--ink-primary);
+  transform: translateY(-1px);
+}
+
+.d3-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.status-legend--wide {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.status-legend--wide .legend-item {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+/* Floating D3 Tooltip */
+.d3-tooltip {
+  position: fixed;
+  z-index: 95;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 170px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
+  font-size: 0.78rem;
+}
+
+.d3-tooltip[hidden] {
+  display: none !important;
+}
+
+.d3-tooltip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--toast-text);
+}
+
+.d3-tooltip-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.d3-tooltip-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: rgba(255, 255, 255, 0.82);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 899px) {
+  .d3-platform-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .status-legend--wide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .badge-grid {
     grid-template-columns: 1fr;
   }
