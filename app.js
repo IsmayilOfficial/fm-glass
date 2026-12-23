@@ -166,6 +166,137 @@ const RELEASES_DATA = [
   }
 ];
 
+const FRIENDS_DATA = [
+  { id: 'fr-mira', name: 'Mira Vance', handle: '@mvance', platform: 'PS5', status: 'Playing Valhalla', bg1: '#0b6e7a', bg2: '#35c9c3' },
+  { id: 'fr-devon', name: 'Devon Cole', handle: '@dcole', platform: 'PS5', status: 'In Miles Morales', bg1: '#1f3c61', bg2: '#4d8bc9' },
+  { id: 'fr-nora', name: 'Nora Lin', handle: '@noralin', platform: 'Switch', status: 'Online · Co-op', bg1: '#146b5c', bg2: '#65dfc9' },
+  { id: 'fr-tarek', name: 'Tarek Haddad', handle: '@thaddad', platform: 'PC', status: 'In Hades', bg1: '#5b3f8c', bg2: '#8a72cc' },
+  { id: 'fr-sora', name: 'Sora Takahashi', handle: '@stakahashi', platform: 'Xbox', status: 'Playing Fable Beta', bg1: '#8c5a18', bg2: '#e2b05a' }
+];
+
+const FRIEND_ACTIVITY_DATA = [
+  {
+    id: 'act-1',
+    friendId: 'fr-mira',
+    type: 'achievement',
+    badgeId: 'done-5',
+    badgeTitle: 'Trophy Hunter',
+    badgeTier: 'gold',
+    badgeIcon: 'trophy',
+    summary: 'Unlocked Trophy Hunter after completing 5 games',
+    detail: 'Finished the main story and epilogue in Elden Ring.',
+    gameTitle: 'Elden Ring',
+    platform: 'PS5',
+    genre: 'Action RPG',
+    offsetMins: 24,
+    baseLikes: 7
+  },
+  {
+    id: 'act-2',
+    friendId: 'fr-devon',
+    type: 'session',
+    hours: 2.5,
+    progress: 82,
+    gameTitle: 'Spider-Man: Miles Morales',
+    platform: 'PS5',
+    genre: 'Action',
+    summary: 'Logged 2.5h in Spider-Man: Miles Morales',
+    detail: 'No-hit run across the Roxxon lab encounters.',
+    offsetMins: 68,
+    baseLikes: 4
+  },
+  {
+    id: 'act-3',
+    friendId: 'fr-nora',
+    type: 'session',
+    hours: 1.5,
+    progress: 54,
+    gameTitle: 'Hollow Knight: Silksong',
+    platform: 'Switch',
+    genre: 'Metroidvania',
+    summary: 'Logged 1.5h in Hollow Knight: Silksong',
+    detail: 'Finally cleared the belltower boss on attempt 11.',
+    offsetMins: 165,
+    baseLikes: 9
+  },
+  {
+    id: 'act-4',
+    friendId: 'fr-mira',
+    type: 'session',
+    hours: 3,
+    progress: 74,
+    gameTitle: "Assassin's Creed Valhalla",
+    platform: 'PS5',
+    genre: 'Action RPG',
+    summary: "Logged 3h in Assassin's Creed Valhalla",
+    detail: 'Wrapped up the Cent alliance arc and two world events.',
+    offsetMins: 320,
+    baseLikes: 5
+  },
+  {
+    id: 'act-5',
+    friendId: 'fr-nora',
+    type: 'achievement',
+    badgeId: 'hours-50',
+    badgeTitle: 'Dedicated Gamer',
+    badgeTier: 'silver',
+    badgeIcon: 'flame',
+    summary: 'Unlocked Dedicated Gamer (50 total hours)',
+    detail: 'Hit the milestone during weekend co-op night.',
+    gameTitle: 'Sackboy: A Big Adventure',
+    platform: 'Switch',
+    genre: 'Platformer',
+    offsetMins: 740,
+    baseLikes: 6
+  },
+  {
+    id: 'act-6',
+    friendId: 'fr-tarek',
+    type: 'achievement',
+    badgeId: 'hours-100',
+    badgeTitle: 'Centurion',
+    badgeTier: 'silver',
+    badgeIcon: 'shield',
+    summary: 'Unlocked Centurion (100 total hours)',
+    detail: 'Over a hundred runs deep chasing 32-Heat clears.',
+    gameTitle: 'Hades',
+    platform: 'PC',
+    genre: 'Roguelike',
+    offsetMins: 960,
+    baseLikes: 11
+  },
+  {
+    id: 'act-7',
+    friendId: 'fr-devon',
+    type: 'achievement',
+    badgeId: 'done-1',
+    badgeTitle: 'Credits Rolled',
+    badgeTier: 'bronze',
+    badgeIcon: 'check',
+    summary: 'Unlocked Credits Rolled for finishing Alan Wake 2',
+    detail: 'Loved the final chapter twist.',
+    gameTitle: 'Alan Wake 2',
+    platform: 'PS5',
+    genre: 'Survival Horror',
+    offsetMins: 1480,
+    baseLikes: 8
+  },
+  {
+    id: 'act-8',
+    friendId: 'fr-sora',
+    type: 'session',
+    hours: 2,
+    progress: 38,
+    gameTitle: 'Slay the Spire 2',
+    platform: 'PC',
+    genre: 'Deckbuilder',
+    summary: 'Logged 2h in Slay the Spire 2',
+    detail: 'First Ascension clear with the Necrobinder deck.',
+    offsetMins: 1920,
+    baseLikes: 3
+  }
+];
+
 const ACHIEVEMENTS_CATALOG = [
   { id: 'hours-10', title: 'First Spark', description: 'Log 10 total hours', category: 'hours', tier: 'bronze', icon: 'spark', targetHours: 10, targetCompleted: 0 },
   { id: 'hours-25', title: 'Steady Player', description: 'Log 25 total hours', category: 'hours', tier: 'bronze', icon: 'clock', targetHours: 25, targetCompleted: 0 },
@@ -372,6 +503,8 @@ function createDefaultState() {
       }
     ],
     followedStreamIds: ['st-1'],
+    followedFriendIds: ['fr-mira', 'fr-devon', 'fr-nora'],
+    likedActivityIds: [],
     wishlistedReleaseIds: ['rel-1', 'rel-2']
   };
 }
@@ -540,6 +673,12 @@ function normalizeState(raw) {
     followedStreamIds: Array.isArray(raw?.followedStreamIds)
       ? raw.followedStreamIds.filter((id) => typeof id === 'string')
       : defaults.followedStreamIds,
+    followedFriendIds: Array.isArray(raw?.followedFriendIds)
+      ? raw.followedFriendIds.filter((id) => typeof id === 'string')
+      : defaults.followedFriendIds,
+    likedActivityIds: Array.isArray(raw?.likedActivityIds)
+      ? raw.likedActivityIds.filter((id) => typeof id === 'string')
+      : defaults.likedActivityIds,
     wishlistedReleaseIds: Array.isArray(raw?.wishlistedReleaseIds)
       ? raw.wishlistedReleaseIds.filter((id) => typeof id === 'string')
       : defaults.wishlistedReleaseIds
@@ -567,6 +706,8 @@ let ui = {
   statusFilter: 'All',
   releaseFilter: 'All',
   streamFilter: 'All',
+  socialFilter: 'All',
+  managingFriends: false,
   achievementFilter: 'All',
   platformChartMetric: 'hours',
   sortBy: 'recent',
@@ -1534,7 +1675,11 @@ function renderGamesView(onlyActive) {
     if (isGrid) card.classList.add('card--grid');
     list.append(card);
   });
-  dom.contentArea.replaceChildren(list);
+  const nodes = [list];
+  if (onlyActive) {
+    nodes.push(buildSocialActivityWidget({ compact: true }));
+  }
+  dom.contentArea.replaceChildren(...nodes);
 }
 
 function renderStreamsView() {
@@ -1641,7 +1786,304 @@ function renderStreamsView() {
     grid.append(card);
   });
 
-  dom.contentArea.replaceChildren(grid);
+  dom.contentArea.replaceChildren(grid, buildSocialActivityWidget({ compact: false }));
+}
+
+function formatOffsetLabel(mins) {
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 48) return 'Yesterday';
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+function createHeartIconSvg(filled) {
+  return makeSvgElement(15, 15, '0 0 24 24', (svg, ns) => {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute(
+      'd',
+      'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z'
+    );
+    path.setAttribute('fill', filled ? 'currentColor' : 'none');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.append(path);
+  });
+}
+
+function buildSocialActivityWidget({ compact = false } = {}) {
+  const followedSet = new Set(state.followedFriendIds || []);
+  const likedSet = new Set(state.likedActivityIds || []);
+  const activeFilter = compact ? 'All' : (ui.socialFilter || 'All');
+
+  const panel = document.createElement('section');
+  panel.className = `social-feed-panel${compact ? ' social-feed-panel--compact' : ''}`;
+  panel.id = compact ? 'socialActivityPreview' : 'socialActivityFeed';
+  panel.setAttribute('aria-label', 'Friends social activity feed');
+
+  // Header
+  const head = document.createElement('div');
+  head.className = 'social-feed-head';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'social-feed-heading';
+  const heading = document.createElement('h2');
+  heading.textContent = 'Friends Activity';
+  const sub = document.createElement('span');
+  sub.className = 'social-feed-meta';
+  sub.textContent = followedSet.size === 0
+    ? 'Follow friends to see recent achievements and sessions'
+    : `Following ${followedSet.size} ${followedSet.size === 1 ? 'friend' : 'friends'} · Recent achievements & sessions`;
+  titleWrap.append(heading, sub);
+
+  const controls = document.createElement('div');
+  controls.className = 'social-feed-controls';
+
+  if (compact) {
+    const viewAllBtn = document.createElement('button');
+    viewAllBtn.type = 'button';
+    viewAllBtn.className = 'btn btn-secondary btn-sm';
+    viewAllBtn.textContent = 'View all';
+    viewAllBtn.addEventListener('click', () => {
+      ui.tab = 'streams';
+      renderApp();
+    });
+    controls.append(viewAllBtn);
+  } else {
+    const filterGroup = document.createElement('div');
+    filterGroup.className = 'filter-group social-filter-group';
+    filterGroup.setAttribute('role', 'group');
+    filterGroup.setAttribute('aria-label', 'Filter friend activity');
+    [
+      ['All', 'All'],
+      ['achievement', 'Achievements'],
+      ['session', 'Sessions']
+    ].forEach(([val, lbl]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `filter-btn${activeFilter === val ? ' is-active' : ''}`;
+      btn.textContent = lbl;
+      btn.setAttribute('aria-pressed', String(activeFilter === val));
+      btn.addEventListener('click', () => {
+        ui.socialFilter = val;
+        renderApp();
+      });
+      filterGroup.append(btn);
+    });
+
+    const manageBtn = document.createElement('button');
+    manageBtn.type = 'button';
+    manageBtn.className = `btn btn-sm ${ui.managingFriends ? 'btn-primary' : 'btn-secondary'}`;
+    manageBtn.textContent = ui.managingFriends ? 'Done' : 'Friends';
+    manageBtn.setAttribute('aria-expanded', String(Boolean(ui.managingFriends)));
+    manageBtn.addEventListener('click', () => {
+      ui.managingFriends = !ui.managingFriends;
+      renderApp();
+    });
+
+    controls.append(filterGroup, manageBtn);
+  }
+
+  head.append(titleWrap, controls);
+  panel.append(head);
+
+  // Inline Manage Friends drawer (Streams tab)
+  if (!compact && ui.managingFriends) {
+    const roster = document.createElement('div');
+    roster.className = 'friends-roster';
+    FRIENDS_DATA.forEach((fr) => {
+      const isFollowed = followedSet.has(fr.id);
+      const row = document.createElement('div');
+      row.className = 'friend-roster-row';
+
+      const ident = document.createElement('div');
+      ident.className = 'friend-roster-ident';
+      const av = document.createElement('span');
+      av.className = 'social-avatar';
+      av.append(createAvatarSvgNode(fr.bg1, fr.bg2, '#ffffff', createInitialsMonogram(fr.name)));
+      const info = document.createElement('div');
+      info.className = 'friend-roster-copy';
+      const nm = document.createElement('strong');
+      nm.textContent = fr.name;
+      const meta = document.createElement('span');
+      meta.textContent = `${fr.handle} · ${fr.platform} · ${fr.status}`;
+      info.append(nm, meta);
+      ident.append(av, info);
+
+      const fBtn = document.createElement('button');
+      fBtn.type = 'button';
+      fBtn.className = `btn btn-sm ${isFollowed ? 'btn-primary' : 'btn-secondary'}`;
+      fBtn.textContent = isFollowed ? 'Following' : 'Follow';
+      fBtn.addEventListener('click', () => {
+        if (isFollowed) {
+          state.followedFriendIds = state.followedFriendIds.filter((id) => id !== fr.id);
+          showToast(`Unfollowed ${fr.name}`);
+        } else {
+          state.followedFriendIds.push(fr.id);
+          showToast(`Following ${fr.name}`);
+        }
+        saveState();
+        renderApp();
+      });
+
+      row.append(ident, fBtn);
+      roster.append(row);
+    });
+    panel.append(roster);
+  }
+
+  // Feed items
+  let items = FRIEND_ACTIVITY_DATA
+    .filter((item) => followedSet.has(item.friendId))
+    .filter((item) => activeFilter === 'All' || item.type === activeFilter)
+    .sort((a, b) => a.offsetMins - b.offsetMins);
+
+  if (compact) items = items.slice(0, 3);
+
+  const list = document.createElement('div');
+  list.className = 'social-feed-list';
+
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'social-feed-empty';
+    const msg = document.createElement('p');
+    msg.textContent = followedSet.size === 0
+      ? 'You are not following any friends yet.'
+      : 'No matching friend activity right now.';
+    empty.append(msg);
+    if (followedSet.size === 0) {
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'btn btn-primary btn-sm';
+      openBtn.textContent = 'Find Friends';
+      openBtn.addEventListener('click', () => {
+        ui.tab = 'streams';
+        ui.managingFriends = true;
+        renderApp();
+      });
+      empty.append(openBtn);
+    }
+    list.append(empty);
+  } else {
+    items.forEach((item) => {
+      const friend = FRIENDS_DATA.find((f) => f.id === item.friendId);
+      if (!friend) return;
+      const isLiked = likedSet.has(item.id);
+      const likeCount = item.baseLikes + (isLiked ? 1 : 0);
+      const owned = state.games.some((g) => g.title.toLowerCase() === (item.gameTitle || '').toLowerCase());
+
+      const row = document.createElement('article');
+      row.className = `social-item social-item--${item.type}`;
+
+      // Left avatar
+      const avatarWrap = document.createElement('span');
+      avatarWrap.className = 'social-avatar';
+      avatarWrap.append(createAvatarSvgNode(friend.bg1, friend.bg2, '#ffffff', createInitialsMonogram(friend.name)));
+
+      // Middle content
+      const body = document.createElement('div');
+      body.className = 'social-item-body';
+
+      const topLine = document.createElement('div');
+      topLine.className = 'social-item-top';
+      const author = document.createElement('strong');
+      author.className = 'social-item-author';
+      author.textContent = friend.name;
+      const handle = document.createElement('span');
+      handle.className = 'social-item-handle';
+      handle.textContent = friend.handle;
+      const sep = document.createElement('span');
+      sep.className = 'social-item-time';
+      sep.textContent = `· ${formatOffsetLabel(item.offsetMins)}`;
+      topLine.append(author, handle, sep);
+
+      const summary = document.createElement('p');
+      summary.className = 'social-item-summary';
+      summary.textContent = item.summary;
+
+      body.append(topLine, summary);
+
+      if (item.type === 'achievement') {
+        const achCard = document.createElement('div');
+        achCard.className = 'social-ach-chip';
+        const emb = document.createElement('span');
+        emb.className = `badge-emblem is-unlocked tier--${item.badgeTier} social-ach-emblem`;
+        emb.append(createBadgeIconSvg(item.badgeIcon, 14));
+        const achText = document.createElement('span');
+        achText.textContent = `${item.badgeTitle} · ${item.detail}`;
+        achCard.append(emb, achText);
+        body.append(achCard);
+      } else if (item.detail) {
+        const note = document.createElement('p');
+        note.className = 'social-item-note';
+        note.textContent = `${item.platform} · ${item.progress}% · "${item.detail}"`;
+        body.append(note);
+      }
+
+      // Right actions
+      const actions = document.createElement('div');
+      actions.className = 'social-item-actions';
+
+      const cheerBtn = document.createElement('button');
+      cheerBtn.type = 'button';
+      cheerBtn.className = `social-cheer-btn${isLiked ? ' is-liked' : ''}`;
+      cheerBtn.setAttribute('aria-pressed', String(isLiked));
+      cheerBtn.setAttribute('aria-label', isLiked ? `Remove cheer from ${friend.name}'s update` : `Cheer ${friend.name}'s update`);
+      const countEl = document.createElement('span');
+      countEl.textContent = String(likeCount);
+      cheerBtn.append(createHeartIconSvg(isLiked), countEl);
+      cheerBtn.addEventListener('click', () => {
+        if (isLiked) {
+          state.likedActivityIds = state.likedActivityIds.filter((id) => id !== item.id);
+        } else {
+          state.likedActivityIds.push(item.id);
+        }
+        saveState();
+        renderApp();
+      });
+      actions.append(cheerBtn);
+
+      if (!compact && item.gameTitle && !owned) {
+        const trackBtn = document.createElement('button');
+        trackBtn.type = 'button';
+        trackBtn.className = 'btn btn-secondary btn-sm social-track-btn';
+        trackBtn.textContent = 'Track';
+        trackBtn.setAttribute('aria-label', `Add ${item.gameTitle} to backlog`);
+        trackBtn.addEventListener('click', () => {
+          state.games.unshift({
+            id: `game-${Date.now()}`,
+            title: item.gameTitle,
+            platform: item.platform || 'PC',
+            genre: item.genre || 'Adventure',
+            status: 'Backlog',
+            priority: 'Normal',
+            progress: 0,
+            hours: 0,
+            rating: 0,
+            coverId: 'cover-cyan',
+            customCoverDataUrl: '',
+            notes: `Spotted in ${friend.name}'s activity feed.`,
+            checklist: [],
+            sessions: [],
+            completedAt: 0,
+            updatedAt: Date.now()
+          });
+          saveState();
+          renderApp();
+          showToast(`Added ${item.gameTitle} to Library`);
+        });
+        actions.append(trackBtn);
+      }
+
+      row.append(avatarWrap, body, actions);
+      list.append(row);
+    });
+  }
+
+  panel.append(list);
+  return panel;
 }
 
 function renderNewReleasesView() {

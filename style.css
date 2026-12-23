@@ -4065,6 +4065,310 @@ img {
   }
 }
 
+/* Social Friends Activity Feed Widget */
+.social-feed-panel {
+  margin-top: 20px;
+  padding: 18px 20px;
+  border-radius: var(--radius-card);
+  background: var(--glass-card);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.social-feed-panel--compact {
+  margin-top: 18px;
+  padding: 16px 18px;
+}
+
+.social-feed-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.social-feed-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.social-feed-heading h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.social-feed-meta {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.social-feed-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.social-filter-group .filter-btn {
+  min-height: 32px;
+  padding: 4px 11px;
+  font-size: 0.78rem;
+}
+
+.friends-roster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--glass-border);
+}
+
+.friend-roster-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-control);
+  border: 1px solid var(--control-border);
+}
+
+.friend-roster-ident {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.friend-roster-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.friend-roster-copy strong {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.friend-roster-copy span {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.social-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.social-item {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border);
+  transition: border-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.social-item:hover {
+  border-color: var(--accent-border);
+}
+
+.social-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.social-avatar svg,
+.social-avatar img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.social-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.social-item-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.social-item-author {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.social-item-handle,
+.social-item-time {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.social-item-summary {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+  line-height: 1.35;
+}
+
+.social-item-note {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+.social-ach-chip {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+  max-width: 100%;
+}
+
+.social-ach-chip > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.social-ach-emblem {
+  width: 24px !important;
+  height: 24px !important;
+  flex-shrink: 0;
+}
+
+.social-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.social-cheer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.social-cheer-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink-primary);
+}
+
+.social-cheer-btn.is-liked {
+  color: #e11d48;
+  border-color: rgba(225, 29, 72, 0.35);
+  background: rgba(225, 29, 72, 0.1);
+}
+
+.social-feed-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 14px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 899px) {
+  .social-feed-panel {
+    padding: 15px 14px;
+  }
+
+  .social-feed-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .social-filter-group .filter-btn {
+    padding: 4px 9px;
+    font-size: 0.74rem;
+  }
+
+  .friends-roster {
+    grid-template-columns: 1fr;
+  }
+
+  .social-item {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .social-avatar {
+    width: 36px;
+    height: 36px;
+  }
+
+  .social-item-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    padding-top: 8px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .social-ach-chip > span:last-child {
+    white-space: normal;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
