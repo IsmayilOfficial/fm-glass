@@ -173,6 +173,13 @@
             <p class="header-subtitle" id="viewSubtitle">Track live progress across the games you are playing now.</p>
           </div>
           <div class="header-actions">
+            <button type="button" class="btn btn-secondary cmd-trigger-btn" id="commandPaletteBtn" title="Open Command Palette (Ctrl/Cmd + K)" aria-label="Open Command Palette">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z" />
+              </svg>
+              <span class="cmd-trigger-label">Command</span>
+              <kbd class="kbd-hint cmd-kbd">⌘K</kbd>
+            </button>
             <button type="button" class="btn btn-secondary" id="toggleQuickAddBtn" title="Toggle quick-add bar">
               <span>Quick Add</span>
             </button>
@@ -342,10 +349,19 @@
           </div>
         </section>
 
-        <!-- Secondary Status Filter Row (Library only) -->
+        <!-- Secondary Status & Shelves Filter Row (Library only) -->
         <div class="secondary-filter-row" id="secondaryFilterRow" hidden>
           <div class="filter-group" id="statusFilterGroup" role="group" aria-label="Filter by status"></div>
+          <div class="shelves-bar" id="shelvesBar" aria-label="Custom shelves">
+            <div class="filter-group shelves-filter-group" id="shelfFilterGroup" role="group" aria-label="Filter by shelf"></div>
+            <button type="button" class="btn btn-secondary btn-sm shelf-manage-btn" id="manageShelvesBtn" title="Create or manage custom shelves">
+              <span>+ Shelf</span>
+            </button>
+          </div>
         </div>
+
+        <!-- Drag-to-Reorder Play Queue Panel -->
+        <section class="play-queue-panel" id="playQueuePanel" hidden aria-label="Up Next Play Queue"></section>
 
         <!-- View Content Container -->
         <section class="content-area" id="contentArea" aria-live="polite"></section>
@@ -471,6 +487,20 @@
           </div>
 
           <label class="form-field form-field--full">
+            <span>Tags <small class="helper-text">(comma-separated)</small></span>
+            <input type="text" id="gameTagsInput" maxlength="140" placeholder="e.g. Co-op, Soulslike, Weekend, Deck Verified" />
+            <div class="tag-suggestions-row" id="gameTagSuggestions" aria-label="Suggested tags"></div>
+          </label>
+
+          <div class="form-field form-field--full">
+            <div class="field-label-row">
+              <span>Custom Shelves</span>
+              <button type="button" class="link-btn-inline" id="gameModalManageShelvesBtn">Manage Shelves</button>
+            </div>
+            <div class="modal-shelves-picker" id="gameShelvesPicker" role="group" aria-label="Assign game to shelves"></div>
+          </div>
+
+          <label class="form-field form-field--full">
             <span>Personal Notes</span>
             <textarea id="gameNotesInput" rows="2" maxlength="240" placeholder="Next boss, trophy goal, or co-op plan"></textarea>
           </label>
@@ -550,6 +580,7 @@
               <input type="file" id="importDataInput" accept="application/json,.json" hidden />
               <span>Import JSON</span>
             </label>
+            <button type="button" class="btn btn-secondary btn-sm" id="openCsvImportBtn">Import CSV</button>
             <button type="button" class="btn btn-secondary btn-sm" id="exportDataBtn">Export JSON</button>
             <button type="button" class="btn btn-secondary btn-sm" id="exportCsvBtn">Export CSV</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" id="resetDataBtn">Reset Demo Data</button>
@@ -929,6 +960,148 @@
   <div class="offline-pill" id="offlinePill" hidden role="status" aria-live="polite">
     <span class="offline-dot" aria-hidden="true"></span>
     <span>Offline mode · Using cached app data</span>
+  </div>
+
+  <!-- Command Palette Modal (Cmd/Ctrl+K) -->
+  <div class="modal-backdrop cmd-backdrop" id="commandPaletteBackdrop" hidden>
+    <div class="modal-panel cmd-panel" role="dialog" aria-modal="true" aria-label="Command Palette">
+      <div class="cmd-search-row">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          type="text"
+          id="commandPaletteInput"
+          class="cmd-input"
+          placeholder="Type a command, game title, shelf, or tab..."
+          autocomplete="off"
+          aria-label="Search commands and games"
+        />
+        <kbd class="kbd-hint">Esc</kbd>
+      </div>
+      <div class="cmd-results" id="commandPaletteResults" role="listbox" aria-label="Command results"></div>
+      <div class="cmd-footer">
+        <span><kbd class="kbd-hint">↑↓</kbd> Navigate</span>
+        <span><kbd class="kbd-hint">↵</kbd> Run</span>
+        <span><kbd class="kbd-hint">⌘/Ctrl+Z</kbd> Undo</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Shelves Manager Modal -->
+  <div class="modal-backdrop" id="shelfManagerModalBackdrop" hidden>
+    <div class="modal-panel modal-panel--sm" role="dialog" aria-modal="true" aria-labelledby="shelfManagerTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="shelfManagerTitle">Custom Shelves</h2>
+          <p class="modal-subtitle">Organize games into curated backlog shelves and collections.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="shelfManagerModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="shelfCreateForm" class="shelf-create-form" autocomplete="off">
+        <input type="text" id="newShelfNameInput" maxlength="28" placeholder="New shelf name (e.g. Cozy Night)" aria-label="New shelf name" required />
+        <select id="newShelfColorSelect" aria-label="Shelf badge color">
+          <option value="teal">Teal</option>
+          <option value="cobalt">Cobalt</option>
+          <option value="amber">Amber</option>
+          <option value="rose">Rose</option>
+          <option value="violet">Violet</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Add Shelf</button>
+      </form>
+      <div class="shelf-manager-list" id="shelfManagerList"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="shelfManagerModalBackdrop">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CSV Import Wizard Modal -->
+  <div class="modal-backdrop" id="csvImportModalBackdrop" hidden>
+    <div class="modal-panel modal-panel--lg" role="dialog" aria-modal="true" aria-labelledby="csvImportTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="csvImportTitle">CSV Import Wizard</h2>
+          <p class="modal-subtitle">Upload a CSV spreadsheet, map columns, and preview before saving to local storage.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="csvImportModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="csv-wizard-body">
+        <div class="csv-source-bar">
+          <label class="btn btn-primary btn-sm file-label">
+            <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden />
+            <span>Choose CSV File</span>
+          </label>
+          <button type="button" class="btn btn-secondary btn-sm" id="csvLoadSampleBtn">Load Sample CSV</button>
+          <span class="helper-text" id="csvFileStatus">No CSV loaded yet</span>
+        </div>
+
+        <details class="csv-paste-details">
+          <summary>Or paste CSV text directly</summary>
+          <textarea id="csvPasteInput" rows="4" placeholder="Title,Platform,Status,Hours,Progress,Rating,Genre,Tags,Notes&#10;Hollow Knight,PC,Backlog,0,0,5,Metroidvania,&quot;Indie, Difficult&quot;,Start this weekend"></textarea>
+          <div class="csv-paste-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="csvParsePasteBtn">Parse Pasted CSV</button>
+          </div>
+        </details>
+
+        <div id="csvMappingSection" class="csv-mapping-section" hidden>
+          <div class="csv-options-grid">
+            <label class="form-field">
+              <span>Duplicate Titles</span>
+              <select id="csvDuplicatePolicy">
+                <option value="skip">Skip existing games</option>
+                <option value="update">Update existing games</option>
+                <option value="allow">Import as separate copy</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Assign to Shelf (Optional)</span>
+              <select id="csvTargetShelfSelect">
+                <option value="">None</option>
+              </select>
+            </label>
+          </div>
+
+          <h3 class="csv-subhead">Column Mapping</h3>
+          <div class="csv-mapping-grid" id="csvMappingGrid"></div>
+
+          <div class="csv-preview-head">
+            <h3 class="csv-subhead">Preview</h3>
+            <span class="helper-text" id="csvPreviewSummary"></span>
+          </div>
+          <div class="csv-preview-table-wrap">
+            <table class="csv-preview-table">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Platform</th>
+                  <th>Status</th>
+                  <th>Hours</th>
+                  <th>Progress</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="csvPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="csvImportModalBackdrop">Cancel</button>
+        <button type="button" class="btn btn-primary" id="csvConfirmImportBtn" disabled>Import Games</button>
+      </div>
+    </div>
   </div>
 
   <!-- Screenshot Lightbox Modal -->

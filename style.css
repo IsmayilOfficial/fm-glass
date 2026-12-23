@@ -5505,6 +5505,800 @@ img {
   }
 }
 
+/* =========================================================
+   Command Palette, Custom Shelves, Tags, Play Queue & CSV Wizard
+   ========================================================= */
+.cmd-trigger-btn {
+  gap: 8px;
+  padding: 6px 11px;
+  min-height: 36px;
+}
+
+.cmd-kbd {
+  font-size: 0.68rem;
+  height: 20px;
+  min-width: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+}
+
+/* Library Secondary Filters + Custom Shelves Bar */
+.secondary-filter-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shelves-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shelf-filter-group {
+  flex: 1 1 auto;
+}
+
+.shelf-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.shelf-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.shelf-color--teal { background: #14b8a6; }
+.shelf-color--cobalt { background: #3b82f6; }
+.shelf-color--amber { background: #f59e0b; }
+.shelf-color--rose { background: #ec4899; }
+.shelf-color--violet { background: #8b5cf6; }
+
+/* Card Shelves & Tag Chips */
+.card-badges-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.card-shelf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 7px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.card-shelf-chip:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent-border);
+}
+
+.card-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: var(--surface-subtle);
+  border: 1px solid transparent;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.card-tag-chip:hover {
+  background: var(--surface-active);
+  border-color: var(--accent-border);
+}
+
+.queue-card-btn.is-queued {
+  color: var(--accent-text);
+  background: var(--surface-active);
+  border-color: var(--accent-border);
+}
+
+/* Drag-to-Reorder Play Queue Panel */
+.play-queue-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 16px;
+  border-radius: var(--radius-card);
+  background: var(--glass-card);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-card);
+}
+
+.play-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.play-queue-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.play-queue-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.play-queue-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-active);
+  color: var(--accent-text);
+  border: 1px solid var(--accent-border);
+}
+
+.play-queue-hint {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.play-queue-toggle {
+  min-height: 30px;
+  padding: 4px 11px;
+  font-size: 0.76rem;
+}
+
+.play-queue-empty {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  padding: 6px 2px;
+}
+
+.play-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.play-queue-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--surface-control);
+  border: 1px solid var(--glass-border);
+  cursor: grab;
+  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), opacity 140ms var(--ease-out);
+}
+
+.play-queue-item:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-control-focus);
+}
+
+.play-queue-item.is-dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+
+.play-queue-item.is-drop-target {
+  border-color: var(--btn-primary-bg);
+  box-shadow: 0 0 0 2px var(--accent-border);
+  transform: translateY(-1px);
+}
+
+.queue-grip {
+  display: inline-flex;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.queue-rank {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+  min-width: 22px;
+  text-align: center;
+}
+
+.queue-item-cover {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--glass-border);
+}
+
+.queue-item-cover img,
+.queue-item-cover svg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.queue-item-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.25;
+}
+
+.queue-item-copy strong {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-item-copy span {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.queue-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.queue-start-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.74rem;
+}
+
+/* Game Modal Tags & Shelves Picker */
+.tag-suggestions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.tag-suggest-chip {
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.tag-suggest-chip:hover {
+  border-color: var(--accent-border);
+  color: var(--ink-primary);
+}
+
+.tag-suggest-chip.is-active {
+  background: var(--surface-active);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
+  font-weight: 600;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.link-btn-inline {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.modal-shelves-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 2px 0;
+}
+
+.modal-shelf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+
+.modal-shelf-pill:hover {
+  border-color: var(--accent-border);
+  color: var(--ink-primary);
+}
+
+.modal-shelf-pill.is-active {
+  background: var(--surface-active);
+  color: var(--ink-primary);
+  border-color: var(--accent-border);
+  font-weight: 600;
+}
+
+/* Command Palette Modal */
+.cmd-backdrop {
+  align-items: flex-start;
+  padding-top: min(12vh, 96px);
+}
+
+.cmd-panel {
+  width: min(100%, 580px);
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.cmd-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--ink-muted);
+}
+
+.cmd-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 0.96rem;
+  font-weight: 500;
+  outline: none;
+}
+
+.cmd-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.cmd-results {
+  max-height: min(56vh, 390px);
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cmd-group-label {
+  padding: 7px 10px 3px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.cmd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+
+.cmd-item.is-selected,
+.cmd-item:hover {
+  background: var(--surface-active);
+  border-color: var(--accent-border);
+}
+
+.cmd-item-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cmd-item-title {
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-item-sub {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-item-badge {
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cmd-empty {
+  padding: 24px 14px;
+  text-align: center;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.cmd-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 9px 16px;
+  border-top: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  font-size: 0.73rem;
+  color: var(--ink-muted);
+}
+
+.cmd-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Custom Shelves Manager Modal */
+.shelf-create-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shelf-create-form input {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-input);
+  color: var(--ink-primary);
+  font-size: 0.85rem;
+}
+
+.shelf-create-form select {
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-input);
+  color: var(--ink-primary);
+  font-size: 0.83rem;
+}
+
+.shelf-manager-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.shelf-manager-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+}
+
+.shelf-color-cycle-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-input);
+  border: 1px solid var(--control-border);
+  flex-shrink: 0;
+}
+
+.shelf-color-cycle-btn .shelf-dot {
+  width: 11px;
+  height: 11px;
+}
+
+.shelf-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.shelf-name-input:focus {
+  background: var(--surface-input);
+  border-color: var(--accent-border);
+  outline: none;
+}
+
+.shelf-manager-count {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+/* CSV Import Wizard Modal */
+.modal-panel--lg {
+  width: min(100%, 760px);
+}
+
+.csv-wizard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.csv-source-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.csv-paste-details {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+}
+
+.csv-paste-details summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.csv-paste-details textarea {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-input);
+  color: var(--ink-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.csv-paste-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.csv-mapping-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.csv-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.csv-subhead {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.csv-mapping-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 7px;
+}
+
+.csv-map-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+}
+
+.csv-map-col {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.csv-map-item select {
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-input);
+  color: var(--ink-primary);
+  font-size: 0.76rem;
+}
+
+.csv-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.csv-preview-table-wrap {
+  max-height: 170px;
+  overflow: auto;
+  border-radius: 12px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-subtle);
+}
+
+.csv-preview-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.csv-preview-table th,
+.csv-preview-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.csv-preview-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-modal);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.csv-action-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.csv-action-badge.is-import {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.csv-action-badge.is-update {
+  background: rgba(59, 130, 246, 0.14);
+  color: #1d4ed8;
+}
+
+.csv-action-badge.is-skip {
+  background: var(--surface-active);
+  color: var(--ink-muted);
+}
+
+:root[data-theme="dark"] .csv-action-badge.is-import {
+  background: rgba(52, 211, 153, 0.18);
+  color: #6ee7b7;
+}
+
+:root[data-theme="dark"] .csv-action-badge.is-update {
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+
+@media (max-width: 899px) {
+  .cmd-trigger-btn .cmd-kbd {
+    display: none;
+  }
+
+  .cmd-backdrop {
+    padding-top: 24px;
+  }
+
+  .play-queue-panel {
+    padding: 12px 13px;
+  }
+
+  .play-queue-item {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .queue-item-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 6px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .csv-options-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .csv-mapping-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

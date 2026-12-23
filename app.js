@@ -14,6 +14,25 @@ const JOURNAL_MOODS = [
   { id: 'completed', label: 'Completed' }
 ];
 const TIMER_ALERT_CYCLE = [45, 60, 30, 0];
+const SHELF_COLORS = ['teal', 'cobalt', 'amber', 'rose', 'violet'];
+const SUGGESTED_TAGS = ['Co-op', 'Story', 'Soulslike', 'Open World', 'Roguelike', 'Short', 'Indie', 'Platinum'];
+const DEFAULT_SHELVES = [
+  { id: 'sh-weekend', name: 'Weekend Co-op', color: 'teal' },
+  { id: 'sh-platinum', name: 'Platinum Hunt', color: 'amber' }
+];
+const CSV_FIELD_OPTIONS = [
+  { id: 'ignore', label: '— Ignore —' },
+  { id: 'title', label: 'Title' },
+  { id: 'platform', label: 'Platform' },
+  { id: 'status', label: 'Status' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'genre', label: 'Genre' },
+  { id: 'progress', label: 'Progress (%)' },
+  { id: 'hours', label: 'Hours' },
+  { id: 'rating', label: 'Rating (0-5)' },
+  { id: 'tags', label: 'Tags' },
+  { id: 'notes', label: 'Notes' }
+];
 
 const ACCENT_PRESETS = [
   { id: 'cyan', label: 'Cyan Lagoon', swatch: '#14b8a6' },
@@ -345,6 +364,8 @@ function createDefaultState() {
         monthlyCompleted: 2,
         dailyMinutes: 60
       },
+      shelves: DEFAULT_SHELVES.map((s) => ({ ...s })),
+      playQueue: ['game-spiderman', 'game-sackboy', 'game-alanwake'],
       shortcuts: { ...DEFAULT_SHORTCUTS },
       sidebarCollapsed: false,
       timerAlertMins: 45,
@@ -374,6 +395,8 @@ function createDefaultState() {
         coverId: 'assassins',
         customCoverDataUrl: '',
         notes: 'Halfway through the Sciropescire arc.',
+        tags: ['Open World', 'Vikings'],
+        shelfIds: ['sh-platinum'],
         checklist: [
           { id: 'chk-val-1', text: 'Complete Norway prologue', done: true },
           { id: 'chk-val-2', text: 'Finish Sciropescire arc', done: true },
@@ -422,6 +445,8 @@ function createDefaultState() {
         coverId: 'spiderman',
         customCoverDataUrl: '',
         notes: 'Cleaning up Roxxon labs before the final mission.',
+        tags: ['Story', 'Fast-Paced'],
+        shelfIds: ['sh-platinum'],
         checklist: [
           { id: 'chk-spm-1', text: 'Clear all Underground hideouts', done: true },
           { id: 'chk-spm-2', text: 'Clear Roxxon labs', done: false }
@@ -451,6 +476,8 @@ function createDefaultState() {
         coverId: 'sackboy',
         customCoverDataUrl: '',
         notes: 'Weekend co-op run with Sam.',
+        tags: ['Co-op', 'Family'],
+        shelfIds: ['sh-weekend'],
         checklist: [
           { id: 'chk-sb-1', text: 'Collect all Dreamer Orbs in World 2', done: true },
           { id: 'chk-sb-2', text: 'Ace the Crablantis boss stage', done: false }
@@ -480,6 +507,8 @@ function createDefaultState() {
         coverId: 'cover-cyan',
         customCoverDataUrl: '',
         notes: 'Cleared 16 Heat with Shield of Chaos.',
+        tags: ['Roguelike', 'Indie'],
+        shelfIds: ['sh-platinum'],
         checklist: [
           { id: 'chk-had-1', text: 'Escape the Underworld 10 times', done: true },
           { id: 'chk-had-2', text: 'Clear 16 Heat run', done: true }
@@ -509,6 +538,8 @@ function createDefaultState() {
         coverId: 'cover-emerald',
         customCoverDataUrl: '',
         notes: 'Two regional phenomena complete; pausing for autumn releases.',
+        tags: ['Open World', 'Story'],
+        shelfIds: [],
         sessions: [],
         updatedAt: now - 1000 * 60 * 60 * 36
       },
@@ -525,6 +556,8 @@ function createDefaultState() {
         coverId: 'cover-indigo',
         customCoverDataUrl: '',
         notes: 'Queued up next after finishing Miles Morales.',
+        tags: ['Story', 'Atmospheric'],
+        shelfIds: ['sh-weekend'],
         sessions: [],
         updatedAt: now - 1000 * 60 * 60 * 60
       }
@@ -570,6 +603,38 @@ function normalizeShortcuts(raw) {
   return out;
 }
 
+function normalizeTagsList(rawTags) {
+  const source = Array.isArray(rawTags)
+    ? rawTags
+    : typeof rawTags === 'string'
+      ? rawTags.split(',')
+      : [];
+  const seen = new Set();
+  const out = [];
+  source.forEach((t) => {
+    const clean = typeof t === 'string' ? t.trim().slice(0, 24) : '';
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (!seen.has(key) && out.length < 6) {
+      seen.add(key);
+      out.push(clean);
+    }
+  });
+  return out;
+}
+
+function normalizeShelf(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 28) : '';
+  if (!name) return null;
+  const color = SHELF_COLORS.includes(raw.color) ? raw.color : 'teal';
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : `sh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name,
+    color
+  };
+}
+
 function normalizeGame(raw) {
   const title = typeof raw?.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 80) : 'Untitled Game';
   const platform = PLATFORMS.includes(raw?.platform) && raw.platform !== 'All' ? raw.platform : 'PC';
@@ -590,6 +655,10 @@ function normalizeGame(raw) {
   const journal = Array.isArray(raw?.journal)
     ? raw.journal.map(normalizeJournalEntry).filter(Boolean)
     : [];
+  const tags = normalizeTagsList(raw?.tags);
+  const shelfIds = Array.isArray(raw?.shelfIds)
+    ? [...new Set(raw.shelfIds.filter((id) => typeof id === 'string' && id))]
+    : [];
   const completedAt = Number(raw?.completedAt) || (status === 'Completed' ? Number(raw?.updatedAt) || Date.now() : 0);
   return {
     id: typeof raw?.id === 'string' && raw.id ? raw.id : `game-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -604,6 +673,8 @@ function normalizeGame(raw) {
     coverId,
     customCoverDataUrl,
     notes: typeof raw?.notes === 'string' ? raw.notes.slice(0, 240) : '',
+    tags,
+    shelfIds,
     checklist,
     journal,
     sessions,
@@ -704,6 +775,19 @@ function normalizeState(raw) {
   const rawViewMode = raw?.preferences?.viewMode;
   const rawGoals = raw?.preferences?.goals;
   const games = Array.isArray(raw?.games) ? raw.games.map(normalizeGame) : defaults.games;
+  const shelves = Array.isArray(raw?.preferences?.shelves)
+    ? raw.preferences.shelves.map(normalizeShelf).filter(Boolean)
+    : defaults.shelves;
+  const validShelfIds = new Set(shelves.map((s) => s.id));
+  games.forEach((g) => {
+    g.shelfIds = (g.shelfIds || []).filter((id) => validShelfIds.has(id));
+  });
+  const gameIdSet = new Set(games.map((g) => g.id));
+  const rawQueue = Array.isArray(raw?.preferences?.playQueue)
+    ? raw.preferences.playQueue
+    : defaults.playQueue;
+  const playQueue = [...new Set(rawQueue.filter((id) => typeof id === 'string' && gameIdSet.has(id)))];
+
   return {
     profile: { ...defaults.profile, ...(raw?.profile && typeof raw.profile === 'object' ? raw.profile : {}) },
     preferences: {
@@ -715,6 +799,8 @@ function normalizeState(raw) {
         monthlyCompleted: Math.max(1, Math.min(100, Math.round(Number(rawGoals?.monthlyCompleted) || 2))),
         dailyMinutes: Math.max(15, Math.min(720, Math.round(Number(rawGoals?.dailyMinutes) || 60)))
       },
+      shelves,
+      playQueue,
       shortcuts: normalizeShortcuts(raw?.preferences?.shortcuts),
       sidebarCollapsed: Boolean(raw?.preferences?.sidebarCollapsed),
       timerAlertMins: TIMER_ALERT_CYCLE.includes(Number(raw?.preferences?.timerAlertMins))
@@ -767,6 +853,7 @@ let ui = {
   search: '',
   platformFilter: 'All',
   statusFilter: 'All',
+  shelfFilter: 'All',
   releaseFilter: 'All',
   streamFilter: 'All',
   socialFilter: 'All',
@@ -774,11 +861,14 @@ let ui = {
   achievementFilter: 'All',
   platformChartMetric: 'hours',
   sortBy: 'recent',
+  queueExpandedInGames: false,
+  draggingQueueId: null,
   selectedCoverId: 'assassins',
   pendingCustomCover: '',
   selectedAvatarId: 'user-default',
   pendingCustomAvatar: '',
   modalGameRating: 0,
+  modalShelfIds: [],
   historyGameId: null,
   historyTab: 'sessions',
   journalMood: 'focused',
@@ -792,11 +882,64 @@ let ui = {
   activeStreamId: null,
   confirmCallback: null,
   lastDeletedGame: null,
+  cmdQuery: '',
+  cmdSelectedIndex: 0,
+  csvWizard: null,
   toastTimer: null,
   achievementQueue: [],
   achievementToastTimer: null,
   achievementToastActive: false
 };
+
+const UNDO_STACK_LIMIT = 20;
+const undoStack = [];
+
+function cloneJsonSafe(val) {
+  return JSON.parse(JSON.stringify(val));
+}
+
+function pushUndoSnapshot(label) {
+  undoStack.push({
+    label: label || 'Last change',
+    games: cloneJsonSafe(state.games),
+    shelves: cloneJsonSafe(state.preferences?.shelves || []),
+    playQueue: cloneJsonSafe(state.preferences?.playQueue || []),
+    activeTimer: cloneJsonSafe(state.activeTimer || null)
+  });
+  if (undoStack.length > UNDO_STACK_LIMIT) undoStack.shift();
+}
+
+function performUndo() {
+  const snap = undoStack.pop();
+  if (!snap) {
+    showToast('Nothing to undo');
+    return false;
+  }
+  state.games = snap.games.map(normalizeGame);
+  state.preferences.shelves = snap.shelves.map(normalizeShelf).filter(Boolean);
+  const validIds = new Set(state.games.map((g) => g.id));
+  state.preferences.playQueue = (snap.playQueue || []).filter((id) => validIds.has(id));
+  state.activeTimer = normalizeActiveTimer(snap.activeTimer, state.games);
+  syncTimerInterval();
+  saveState({ silentAchievements: true });
+  const histGame = ui.historyGameId ? state.games.find((g) => g.id === ui.historyGameId) : null;
+  if (!histGame) ui.historyGameId = null;
+  if (!document.getElementById('historyModalBackdrop')?.hidden && histGame) {
+    renderHistoryModal();
+    renderJournalPane(histGame);
+    renderChecklistPane(histGame);
+  }
+  if (!document.getElementById('shelfManagerModalBackdrop')?.hidden) {
+    renderShelfManagerList();
+  }
+  renderApp();
+  showToast(`Undid: ${snap.label}`);
+  return true;
+}
+
+function showUndoToast(message) {
+  showToast(message, 'Undo', performUndo);
+}
 
 function maybeTriggerAutoBackup() {
   const cfg = state.preferences?.autoBackup;
@@ -1067,6 +1210,11 @@ function createIconSvg(kind) {
       play: ['M6 4l14 8-14 8z'],
       pause: ['M7 4h4v16H7z', 'M13 4h4v16h-4z'],
       timer: ['M10 2h4', 'M12 14l3-3'],
+      queue: ['M4 6h12', 'M4 12h12', 'M4 18h8', 'M17 15v6', 'M14 18h6'],
+      queued: ['M4 6h12', 'M4 12h12', 'M4 18h7', 'm15 18 2 2 4-4'],
+      grip: ['M9 6h.01', 'M9 12h.01', 'M9 18h.01', 'M15 6h.01', 'M15 12h.01', 'M15 18h.01'],
+      up: ['m18 15-6-6-6 6'],
+      down: ['m6 9 6 6 6-6'],
       sun: ['M12 4v2', 'M12 18v2', 'M4.93 4.93l1.41 1.41', 'M17.66 17.66l1.41 1.41', 'M2 12h2', 'M20 12h2', 'M6.34 17.66l-1.41 1.41', 'M19.07 4.93l-1.41 1.41'],
       moon: ['M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'],
       star: ['M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z'],
@@ -1197,6 +1345,10 @@ const dom = {
   primaryFilterGroup: document.getElementById('primaryFilterGroup'),
   secondaryFilterRow: document.getElementById('secondaryFilterRow'),
   statusFilterGroup: document.getElementById('statusFilterGroup'),
+  shelfFilterGroup: document.getElementById('shelfFilterGroup'),
+  manageShelvesBtn: document.getElementById('manageShelvesBtn'),
+  playQueuePanel: document.getElementById('playQueuePanel'),
+  commandPaletteBtn: document.getElementById('commandPaletteBtn'),
   sortWrap: document.getElementById('sortWrap'),
   sortSelect: document.getElementById('sortSelect'),
   contentArea: document.getElementById('contentArea'),
@@ -1423,6 +1575,299 @@ function renderBackupBanner() {
   }
 }
 
+function getShelves() {
+  return Array.isArray(state.preferences?.shelves) ? state.preferences.shelves : [];
+}
+
+function getPlayQueueIds() {
+  const valid = new Set(state.games.map((g) => g.id));
+  return (Array.isArray(state.preferences?.playQueue) ? state.preferences.playQueue : []).filter((id) => valid.has(id));
+}
+
+function isGameInQueue(gameId) {
+  return getPlayQueueIds().includes(gameId);
+}
+
+function toggleGameInQueue(gameId) {
+  const game = state.games.find((g) => g.id === gameId);
+  if (!game) return;
+  const queue = [...getPlayQueueIds()];
+  const idx = queue.indexOf(gameId);
+  if (idx >= 0) {
+    pushUndoSnapshot(`Remove ${game.title} from queue`);
+    queue.splice(idx, 1);
+    state.preferences.playQueue = queue;
+    saveState();
+    renderApp();
+    showUndoToast(`Removed ${game.title} from Play Queue`);
+  } else {
+    pushUndoSnapshot(`Add ${game.title} to queue`);
+    queue.push(gameId);
+    state.preferences.playQueue = queue;
+    saveState();
+    renderApp();
+    showUndoToast(`Added ${game.title} to Play Queue (#${queue.length})`);
+  }
+}
+
+function reorderPlayQueue(sourceId, targetId) {
+  if (!sourceId || !targetId || sourceId === targetId) return;
+  const queue = [...getPlayQueueIds()];
+  const from = queue.indexOf(sourceId);
+  const to = queue.indexOf(targetId);
+  if (from === -1 || to === -1) return;
+  pushUndoSnapshot('Reorder Play Queue');
+  const [moved] = queue.splice(from, 1);
+  queue.splice(to, 0, moved);
+  state.preferences.playQueue = queue;
+  saveState();
+  renderPlayQueuePanel();
+  showUndoToast('Play Queue reordered');
+}
+
+function moveQueueItemByOffset(gameId, offset) {
+  const queue = [...getPlayQueueIds()];
+  const from = queue.indexOf(gameId);
+  const to = from + offset;
+  if (from === -1 || to < 0 || to >= queue.length) return;
+  pushUndoSnapshot('Reorder Play Queue');
+  const [moved] = queue.splice(from, 1);
+  queue.splice(to, 0, moved);
+  state.preferences.playQueue = queue;
+  saveState();
+  renderPlayQueuePanel();
+  showUndoToast('Play Queue reordered');
+}
+
+function renderPlayQueuePanel() {
+  const host = dom.playQueuePanel;
+  if (!host) return;
+  const isGameTab = ui.tab === 'games' || ui.tab === 'library';
+  if (!isGameTab) {
+    host.hidden = true;
+    return;
+  }
+
+  const queueGames = getPlayQueueIds()
+    .map((id) => state.games.find((g) => g.id === id))
+    .filter(Boolean);
+
+  if (queueGames.length === 0 && ui.tab !== 'library') {
+    host.hidden = true;
+    return;
+  }
+
+  host.hidden = false;
+  const expanded = ui.tab === 'library' || ui.queueExpandedInGames;
+
+  const head = document.createElement('div');
+  head.className = 'play-queue-head';
+
+  const headLeft = document.createElement('div');
+  headLeft.className = 'play-queue-title-wrap';
+  const title = document.createElement('h2');
+  title.className = 'play-queue-title';
+  title.textContent = 'Play Queue';
+  const countBadge = document.createElement('span');
+  countBadge.className = 'play-queue-count';
+  countBadge.textContent = String(queueGames.length);
+  const hint = document.createElement('span');
+  hint.className = 'play-queue-hint';
+  hint.textContent = queueGames.length > 0
+    ? 'Drag rows to prioritize what you play next'
+    : 'Click +Queue on any game card to line up what to play next';
+  headLeft.append(title, countBadge, hint);
+
+  head.append(headLeft);
+
+  if (ui.tab === 'games') {
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'btn btn-secondary btn-sm play-queue-toggle';
+    toggleBtn.textContent = expanded ? 'Hide Queue' : `Show Queue (${queueGames.length})`;
+    toggleBtn.setAttribute('aria-expanded', String(expanded));
+    toggleBtn.addEventListener('click', () => {
+      ui.queueExpandedInGames = !ui.queueExpandedInGames;
+      renderPlayQueuePanel();
+    });
+    head.append(toggleBtn);
+  }
+
+  if (!expanded) {
+    host.replaceChildren(head);
+    return;
+  }
+
+  if (queueGames.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'play-queue-empty';
+    empty.textContent = 'Your Play Queue is empty. Use the queue icon on any game card to add games.';
+    host.replaceChildren(head, empty);
+    return;
+  }
+
+  const list = document.createElement('div');
+  list.className = 'play-queue-list';
+  list.setAttribute('role', 'list');
+
+  queueGames.forEach((game, idx) => {
+    const row = document.createElement('div');
+    row.className = 'play-queue-item';
+    row.draggable = true;
+    row.dataset.queueId = game.id;
+    row.setAttribute('role', 'listitem');
+
+    row.addEventListener('dragstart', (e) => {
+      ui.draggingQueueId = game.id;
+      row.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', game.id);
+      }
+    });
+
+    row.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (ui.draggingQueueId && ui.draggingQueueId !== game.id) {
+        row.classList.add('is-drop-target');
+      }
+    });
+
+    row.addEventListener('dragleave', () => {
+      row.classList.remove('is-drop-target');
+    });
+
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('is-drop-target');
+      const src = ui.draggingQueueId || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+      ui.draggingQueueId = null;
+      if (src && src !== game.id) reorderPlayQueue(src, game.id);
+    });
+
+    row.addEventListener('dragend', () => {
+      ui.draggingQueueId = null;
+      list.querySelectorAll('.play-queue-item').forEach((el) => {
+        el.classList.remove('is-dragging', 'is-drop-target');
+      });
+    });
+
+    const grip = document.createElement('span');
+    grip.className = 'queue-grip';
+    grip.title = 'Drag to reorder';
+    grip.setAttribute('aria-hidden', 'true');
+    grip.append(createIconSvg('grip'));
+
+    const rank = document.createElement('span');
+    rank.className = 'queue-rank';
+    rank.textContent = `#${idx + 1}`;
+
+    const cover = document.createElement('div');
+    cover.className = 'queue-item-cover';
+    cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title));
+
+    const copy = document.createElement('div');
+    copy.className = 'queue-item-copy';
+    const gTitle = document.createElement('strong');
+    gTitle.textContent = game.title;
+    const gMeta = document.createElement('span');
+    gMeta.textContent = `${game.platform} · ${game.status} · ${game.progress}%`;
+    copy.append(gTitle, gMeta);
+
+    const actions = document.createElement('div');
+    actions.className = 'queue-item-actions';
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'icon-btn icon-btn--sm';
+    upBtn.title = 'Move up in queue';
+    upBtn.setAttribute('aria-label', `Move ${game.title} up in queue`);
+    upBtn.disabled = idx === 0;
+    upBtn.append(createIconSvg('up'));
+    upBtn.addEventListener('click', () => moveQueueItemByOffset(game.id, -1));
+
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'icon-btn icon-btn--sm';
+    downBtn.title = 'Move down in queue';
+    downBtn.setAttribute('aria-label', `Move ${game.title} down in queue`);
+    downBtn.disabled = idx === queueGames.length - 1;
+    downBtn.append(createIconSvg('down'));
+    downBtn.addEventListener('click', () => moveQueueItemByOffset(game.id, 1));
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'btn btn-primary btn-sm queue-start-btn';
+    playBtn.textContent = game.status === 'Playing' ? 'Play' : 'Start';
+    playBtn.addEventListener('click', () => {
+      if (game.status !== 'Playing') {
+        pushUndoSnapshot(`Start ${game.title}`);
+        game.status = 'Playing';
+        game.updatedAt = Date.now();
+        saveState();
+      }
+      startGameTimer(game.id);
+      renderApp();
+    });
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'icon-btn icon-btn--sm icon-btn--danger';
+    removeBtn.title = 'Remove from queue';
+    removeBtn.setAttribute('aria-label', `Remove ${game.title} from Play Queue`);
+    removeBtn.append(createIconSvg('trash'));
+    removeBtn.addEventListener('click', () => toggleGameInQueue(game.id));
+
+    actions.append(upBtn, downBtn, playBtn, removeBtn);
+    row.append(grip, rank, cover, copy, actions);
+    list.append(row);
+  });
+
+  host.replaceChildren(head, list);
+}
+
+function renderShelfFilterGroup() {
+  if (!dom.shelfFilterGroup) return;
+  const shelves = getShelves();
+  if (ui.shelfFilter !== 'All' && !shelves.some((s) => s.id === ui.shelfFilter)) {
+    ui.shelfFilter = 'All';
+  }
+  const allBtn = document.createElement('button');
+  allBtn.type = 'button';
+  allBtn.className = `filter-btn${ui.shelfFilter === 'All' ? ' is-active' : ''}`;
+  allBtn.textContent = 'All Shelves';
+  allBtn.setAttribute('aria-pressed', String(ui.shelfFilter === 'All'));
+  allBtn.addEventListener('click', () => {
+    ui.shelfFilter = 'All';
+    renderApp();
+  });
+
+  const nodes = [allBtn];
+  shelves.forEach((shelf) => {
+    const count = state.games.filter((g) => Array.isArray(g.shelfIds) && g.shelfIds.includes(shelf.id)).length;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const isAct = ui.shelfFilter === shelf.id;
+    btn.className = `filter-btn shelf-filter-btn${isAct ? ' is-active' : ''}`;
+    btn.setAttribute('aria-pressed', String(isAct));
+
+    const dot = document.createElement('span');
+    dot.className = `shelf-dot shelf-color--${shelf.color}`;
+    dot.setAttribute('aria-hidden', 'true');
+
+    const lbl = document.createElement('span');
+    lbl.textContent = `${shelf.name} (${count})`;
+
+    btn.append(dot, lbl);
+    btn.addEventListener('click', () => {
+      ui.shelfFilter = shelf.id;
+      renderApp();
+    });
+    nodes.push(btn);
+  });
+  dom.shelfFilterGroup.replaceChildren(...nodes);
+}
+
 function renderToolbar() {
   dom.clearSearchBtn.hidden = ui.search.length === 0;
 
@@ -1444,10 +1889,12 @@ function renderToolbar() {
   dom.quickAddBar.hidden = !(isGameTab && ui.quickAddOpen);
   dom.toggleQuickAddBtn.hidden = !isGameTab;
 
+  renderPlayQueuePanel();
+
   if (isStatsTab) return;
 
   if (isGameTab) {
-    dom.searchInput.placeholder = 'Search games, genres, or notes';
+    dom.searchInput.placeholder = 'Search games, genres, tags, or notes';
     renderFilterButtons(dom.primaryFilterGroup, PLATFORMS, ui.platformFilter, (val) => {
       ui.platformFilter = val;
       renderApp();
@@ -1457,6 +1904,7 @@ function renderToolbar() {
         ui.statusFilter = val;
         renderApp();
       });
+      renderShelfFilterGroup();
     }
   } else if (ui.tab === 'streams') {
     dom.searchInput.placeholder = 'Search streams, streamers, or games';
@@ -1475,12 +1923,18 @@ function renderToolbar() {
 
 function getFilteredGames(onlyActive) {
   const q = ui.search.trim().toLowerCase();
+  const shelves = getShelves();
   const filtered = state.games.filter((g) => {
     if (onlyActive && g.status !== 'Playing') return false;
     if (!onlyActive && ui.statusFilter !== 'All' && g.status !== ui.statusFilter) return false;
+    if (!onlyActive && ui.shelfFilter !== 'All' && !(g.shelfIds || []).includes(ui.shelfFilter)) return false;
     if (ui.platformFilter !== 'All' && g.platform !== ui.platformFilter) return false;
     if (q) {
-      const hay = `${g.title} ${g.platform} ${g.genre} ${g.priority || ''} ${g.notes || ''}`.toLowerCase();
+      const shelfNames = (g.shelfIds || [])
+        .map((id) => shelves.find((s) => s.id === id)?.name || '')
+        .join(' ');
+      const tagsText = (g.tags || []).join(' ');
+      const hay = `${g.title} ${g.platform} ${g.genre} ${g.priority || ''} ${tagsText} ${shelfNames} ${g.notes || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1506,9 +1960,7 @@ function getFilteredGames(onlyActive) {
 function logQuickHour(gameId) {
   const target = state.games.find((g) => g.id === gameId);
   if (!target) return;
-  const prevHours = target.hours;
-  const prevStatus = target.status;
-  const prevUpdated = target.updatedAt;
+  pushUndoSnapshot(`+1h on ${target.title}`);
   const session = {
     id: `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     hours: 1,
@@ -1524,17 +1976,7 @@ function logQuickHour(gameId) {
   saveState();
   renderApp();
 
-  showToast(`Logged +1h on ${target.title}`, 'Undo', () => {
-    const g = state.games.find((item) => item.id === gameId);
-    if (!g) return;
-    g.hours = prevHours;
-    g.status = prevStatus;
-    g.updatedAt = prevUpdated;
-    g.sessions = (g.sessions || []).filter((s) => s.id !== session.id);
-    saveState();
-    renderApp();
-    showToast('Session reverted');
-  });
+  showUndoToast(`Logged +1h on ${target.title}`);
 }
 
 function buildGameCard(game) {
@@ -1579,6 +2021,45 @@ function buildGameCard(game) {
 
   info.append(titleRow, meta);
 
+  const gameShelves = getShelves().filter((s) => (game.shelfIds || []).includes(s.id));
+  const gameTags = Array.isArray(game.tags) ? game.tags : [];
+  if (gameShelves.length > 0 || gameTags.length > 0) {
+    const badgesRow = document.createElement('div');
+    badgesRow.className = 'card-badges-row';
+    gameShelves.forEach((shelf) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `card-shelf-chip shelf-color--${shelf.color}`;
+      btn.title = `Filter Library by ${shelf.name}`;
+      const dot = document.createElement('span');
+      dot.className = `shelf-dot shelf-color--${shelf.color}`;
+      dot.setAttribute('aria-hidden', 'true');
+      const lbl = document.createElement('span');
+      lbl.textContent = shelf.name;
+      btn.append(dot, lbl);
+      btn.addEventListener('click', () => {
+        ui.tab = 'library';
+        ui.shelfFilter = shelf.id;
+        renderApp();
+      });
+      badgesRow.append(btn);
+    });
+    gameTags.forEach((tag) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card-tag-chip';
+      btn.title = `Search tag "${tag}"`;
+      btn.textContent = `#${tag}`;
+      btn.addEventListener('click', () => {
+        ui.search = tag;
+        dom.searchInput.value = tag;
+        renderApp();
+      });
+      badgesRow.append(btn);
+    });
+    info.append(badgesRow);
+  }
+
   if (game.notes) {
     const note = document.createElement('p');
     note.className = 'card-note';
@@ -1613,15 +2094,19 @@ function buildGameCard(game) {
     const val = Number(range.value);
     const target = state.games.find((g) => g.id === game.id);
     if (!target) return;
+    pushUndoSnapshot(`Progress update on ${target.title}`);
     target.progress = val;
     target.updatedAt = Date.now();
     if (val === 100 && target.status !== 'Completed') {
       target.status = 'Completed';
       target.completedAt = Date.now();
-      showToast(`Completed ${target.title}`);
+      showUndoToast(`Completed ${target.title}`);
     } else if (val < 100 && target.status === 'Completed') {
       target.status = 'Playing';
       target.completedAt = 0;
+      showUndoToast(`Updated ${target.title} to ${val}%`);
+    } else {
+      showUndoToast(`Updated ${target.title} to ${val}%`);
     }
     saveState();
     renderApp();
@@ -1646,6 +2131,16 @@ function buildGameCard(game) {
     else startGameTimer(game.id);
   });
   actions.append(timerBtn);
+
+  const inQueue = isGameInQueue(game.id);
+  const queueBtn = document.createElement('button');
+  queueBtn.type = 'button';
+  queueBtn.className = `icon-btn queue-card-btn${inQueue ? ' is-queued' : ''}`;
+  queueBtn.title = inQueue ? 'In Play Queue (click to remove)' : 'Add to Play Queue';
+  queueBtn.setAttribute('aria-label', inQueue ? `Remove ${game.title} from Play Queue` : `Add ${game.title} to Play Queue`);
+  queueBtn.append(createIconSvg(inQueue ? 'queued' : 'queue'));
+  queueBtn.addEventListener('click', () => toggleGameInQueue(game.id));
+  actions.append(queueBtn);
 
   const quickHourBtn = document.createElement('button');
   quickHourBtn.type = 'button';
@@ -1675,18 +2170,12 @@ function buildGameCard(game) {
     playBtn.addEventListener('click', () => {
       const target = state.games.find((g) => g.id === game.id);
       if (!target) return;
-      const prevStatus = target.status;
+      pushUndoSnapshot(`Move ${target.title} to Playing`);
       target.status = 'Playing';
       target.updatedAt = Date.now();
       saveState();
       renderApp();
-      showToast(`Moved ${target.title} to Active Games`, 'Undo', () => {
-        const g = state.games.find((item) => item.id === game.id);
-        if (!g) return;
-        g.status = prevStatus;
-        saveState();
-        renderApp();
-      });
+      showUndoToast(`Moved ${target.title} to Active Games`);
     });
     actions.append(playBtn);
   }
@@ -1701,13 +2190,14 @@ function buildGameCard(game) {
     doneBtn.addEventListener('click', () => {
       const target = state.games.find((g) => g.id === game.id);
       if (!target) return;
+      pushUndoSnapshot(`Complete ${target.title}`);
       target.progress = 100;
       target.status = 'Completed';
       target.completedAt = Date.now();
       target.updatedAt = Date.now();
       saveState();
       renderApp();
-      showToast(`Marked ${target.title} as completed`);
+      showUndoToast(`Marked ${target.title} as completed`);
     });
     actions.append(doneBtn);
   }
@@ -1757,18 +2247,21 @@ function buildEmptyState(heading, message, buttonLabel, onAction) {
 function renderGamesView(onlyActive) {
   const games = getFilteredGames(onlyActive);
   if (games.length === 0) {
-    const hasFilters = ui.search.trim() || ui.platformFilter !== 'All' || (!onlyActive && ui.statusFilter !== 'All');
+    const hasFilters = ui.search.trim()
+      || ui.platformFilter !== 'All'
+      || (!onlyActive && (ui.statusFilter !== 'All' || ui.shelfFilter !== 'All'));
     if (hasFilters) {
       dom.contentArea.replaceChildren(
         buildEmptyState(
           'No matching games',
-          'Try clearing your search or choosing a different platform filter.',
+          'Try clearing your search or choosing a different filter or shelf.',
           'Reset Filters',
           () => {
             ui.search = '';
             dom.searchInput.value = '';
             ui.platformFilter = 'All';
             ui.statusFilter = 'All';
+            ui.shelfFilter = 'All';
             renderApp();
           }
         )
@@ -4723,6 +5216,9 @@ function closeAllModals() {
     'shortcutsModalBackdrop',
     'timerFinishModalBackdrop',
     'iosInstallModalBackdrop',
+    'commandPaletteBackdrop',
+    'shelfManagerModalBackdrop',
+    'csvImportModalBackdrop',
     'lightboxBackdrop'
   ].forEach(closeModal);
 }
@@ -4832,6 +5328,83 @@ function renderGameRatingPicker() {
   });
 }
 
+function parseTagInputValue(raw) {
+  return normalizeTagsList(String(raw || '').split(','));
+}
+
+function renderGameTagSuggestions() {
+  const host = document.getElementById('gameTagSuggestions');
+  const input = document.getElementById('gameTagsInput');
+  if (!host || !input) return;
+
+  const activeTags = parseTagInputValue(input.value);
+  const activeLower = new Set(activeTags.map((t) => t.toLowerCase()));
+  const pool = [...SUGGESTED_TAGS];
+  state.games.forEach((g) => {
+    (g.tags || []).forEach((t) => {
+      if (!pool.some((p) => p.toLowerCase() === t.toLowerCase())) {
+        pool.push(t);
+      }
+    });
+  });
+
+  host.replaceChildren(
+    ...pool.slice(0, 12).map((tag) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isActive = activeLower.has(tag.toLowerCase());
+      btn.className = `tag-suggest-chip${isActive ? ' is-active' : ''}`;
+      btn.textContent = `#${tag}`;
+      btn.setAttribute('aria-pressed', String(isActive));
+      btn.addEventListener('click', () => {
+        const cur = parseTagInputValue(input.value);
+        const idx = cur.findIndex((item) => item.toLowerCase() === tag.toLowerCase());
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(tag);
+        input.value = cur.join(', ');
+        renderGameTagSuggestions();
+      });
+      return btn;
+    })
+  );
+}
+
+function renderGameShelvesPicker() {
+  const host = document.getElementById('gameShelvesPicker');
+  if (!host) return;
+  const shelves = getShelves();
+  if (shelves.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'helper-text';
+    empty.textContent = 'No custom shelves yet. Click Manage Shelves to create one.';
+    host.replaceChildren(empty);
+    return;
+  }
+
+  host.replaceChildren(
+    ...shelves.map((shelf) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const selected = ui.modalShelfIds.includes(shelf.id);
+      btn.className = `modal-shelf-pill${selected ? ' is-active' : ''}`;
+      btn.setAttribute('aria-pressed', String(selected));
+      const dot = document.createElement('span');
+      dot.className = `shelf-dot shelf-color--${shelf.color}`;
+      dot.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.textContent = shelf.name;
+      btn.append(dot, label);
+      btn.addEventListener('click', () => {
+        const idx = ui.modalShelfIds.indexOf(shelf.id);
+        if (idx >= 0) ui.modalShelfIds.splice(idx, 1);
+        else ui.modalShelfIds.push(shelf.id);
+        renderGameShelvesPicker();
+      });
+      return btn;
+    })
+  );
+}
+
 function openGameModal(game) {
   const isEdit = Boolean(game);
   document.getElementById('gameModalTitle').textContent = isEdit ? 'Edit Game' : 'Add Game';
@@ -4844,6 +5417,8 @@ function openGameModal(game) {
   document.getElementById('gameGenreInput').value = isEdit ? game.genre : '';
   document.getElementById('gameHoursInput').value = isEdit ? String(game.hours) : '0';
   document.getElementById('gameNotesInput').value = isEdit ? game.notes || '' : '';
+  const tagsInput = document.getElementById('gameTagsInput');
+  if (tagsInput) tagsInput.value = isEdit ? (game.tags || []).join(', ') : '';
   document.getElementById('gameTitleError').hidden = true;
   document.getElementById('modalDeleteGameBtn').hidden = !isEdit;
   document.getElementById('gameCoverUploadNote').textContent = isEdit && game.customCoverDataUrl
@@ -4853,9 +5428,14 @@ function openGameModal(game) {
   ui.selectedCoverId = isEdit ? game.coverId : 'cover-cyan';
   ui.pendingCustomCover = isEdit ? game.customCoverDataUrl || '' : '';
   ui.modalGameRating = isEdit ? (game.rating || 0) : 0;
+  ui.modalShelfIds = isEdit
+    ? [...(game.shelfIds || [])]
+    : (ui.tab === 'library' && ui.shelfFilter !== 'All' ? [ui.shelfFilter] : []);
   syncModalProgressUI(isEdit ? game.progress : 0);
   renderGameRatingPicker();
   renderCoverPicker();
+  renderGameTagSuggestions();
+  renderGameShelvesPicker();
 
   const delBtn = document.getElementById('modalDeleteGameBtn');
   delBtn.onclick = isEdit
@@ -4876,22 +5456,18 @@ function promptDeleteGame(game) {
   ui.confirmCallback = () => {
     const idx = state.games.findIndex((g) => g.id === game.id);
     if (idx === -1) return;
+    pushUndoSnapshot(`Delete ${game.title}`);
     const [removed] = state.games.splice(idx, 1);
+    if (Array.isArray(state.preferences.playQueue)) {
+      state.preferences.playQueue = state.preferences.playQueue.filter((id) => id !== removed.id);
+    }
     if (state.activeTimer && state.activeTimer.gameId === removed.id) {
       state.activeTimer = null;
       syncTimerInterval();
     }
-    ui.lastDeletedGame = { game: removed, index: idx };
     saveState();
     renderApp();
-    showToast(`Removed ${removed.title}`, 'Undo', () => {
-      if (!ui.lastDeletedGame) return;
-      state.games.splice(ui.lastDeletedGame.index, 0, ui.lastDeletedGame.game);
-      ui.lastDeletedGame = null;
-      saveState();
-      renderApp();
-      showToast('Game restored');
-    });
+    showUndoToast(`Removed ${removed.title}`);
   };
   openModal('confirmModalBackdrop');
 }
@@ -5069,12 +5645,13 @@ function renderHistoryModal() {
   ratingBox.setAttribute('role', 'radiogroup');
   ratingBox.setAttribute('aria-label', `Rate ${game.title}`);
   renderStarPicker(ratingBox, game.rating || 0, (nextRating) => {
+    pushUndoSnapshot(`Rate ${game.title}`);
     game.rating = nextRating;
     game.updatedAt = Date.now();
     saveState();
     renderHistoryModal();
     renderApp();
-    showToast(nextRating > 0 ? `Rated ${game.title} ${nextRating}/5` : `Cleared rating for ${game.title}`);
+    showUndoToast(nextRating > 0 ? `Rated ${game.title} ${nextRating}/5` : `Cleared rating for ${game.title}`);
   });
 
   summary.replaceChildren(ident, ratingBox);
@@ -5122,13 +5699,14 @@ function renderHistoryModal() {
       delBtn.setAttribute('aria-label', 'Remove play session');
       delBtn.append(createIconSvg('trash'));
       delBtn.addEventListener('click', () => {
+        pushUndoSnapshot(`Delete session from ${game.title}`);
         game.sessions = (game.sessions || []).filter((item) => item.id !== ses.id);
         game.hours = Math.max(0, Math.round((Number(game.hours || 0) - Number(ses.hours || 0)) * 10) / 10);
         game.updatedAt = Date.now();
         saveState();
         renderHistoryModal();
         renderApp();
-        showToast('Session removed');
+        showUndoToast('Session removed');
       });
 
       row.append(main, delBtn);
@@ -5165,6 +5743,7 @@ function renderChecklistPane(game) {
       checkbox.type = 'checkbox';
       checkbox.checked = Boolean(item.done);
       checkbox.addEventListener('change', () => {
+        pushUndoSnapshot(`Toggle goal in ${game.title}`);
         item.done = checkbox.checked;
         game.updatedAt = Date.now();
         saveState();
@@ -5182,11 +5761,13 @@ function renderChecklistPane(game) {
       delBtn.setAttribute('aria-label', `Delete ${item.text}`);
       delBtn.append(createIconSvg('trash'));
       delBtn.addEventListener('click', () => {
+        pushUndoSnapshot(`Delete goal in ${game.title}`);
         game.checklist = (game.checklist || []).filter((c) => c.id !== item.id);
         game.updatedAt = Date.now();
         saveState();
         renderChecklistPane(game);
         renderApp();
+        showUndoToast('Goal removed');
       });
 
       row.append(label, delBtn);
@@ -5330,12 +5911,13 @@ function renderJournalPane(game) {
       delBtn.setAttribute('aria-label', 'Delete journal entry');
       delBtn.append(createIconSvg('trash'));
       delBtn.addEventListener('click', () => {
+        pushUndoSnapshot(`Delete journal entry from ${game.title}`);
         game.journal = (game.journal || []).filter((j) => j.id !== entry.id);
         game.updatedAt = Date.now();
         saveState();
         renderJournalPane(game);
         renderApp();
-        showToast('Journal entry deleted');
+        showUndoToast('Journal entry deleted');
       });
 
       head.append(headLeft, delBtn);
@@ -5610,12 +6192,780 @@ function openBacklogPicker() {
   openModal('backlogPickerModalBackdrop');
 }
 
+// ---------- Custom Shelves Manager ----------
+
+function renderShelfManagerList() {
+  const host = document.getElementById('shelfManagerList');
+  if (!host) return;
+  const shelves = getShelves();
+  if (shelves.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'history-empty';
+    empty.textContent = 'No custom shelves yet. Create one above to organize your library.';
+    host.replaceChildren(empty);
+    return;
+  }
+
+  host.replaceChildren(
+    ...shelves.map((shelf) => {
+      const row = document.createElement('div');
+      row.className = 'shelf-manager-row';
+
+      const colorBtn = document.createElement('button');
+      colorBtn.type = 'button';
+      colorBtn.className = 'shelf-color-cycle-btn';
+      colorBtn.title = 'Cycle shelf color';
+      colorBtn.setAttribute('aria-label', `Cycle color for ${shelf.name}`);
+      const dot = document.createElement('span');
+      dot.className = `shelf-dot shelf-color--${shelf.color}`;
+      colorBtn.append(dot);
+      colorBtn.addEventListener('click', () => {
+        pushUndoSnapshot(`Change ${shelf.name} color`);
+        const nextIdx = (SHELF_COLORS.indexOf(shelf.color) + 1) % SHELF_COLORS.length;
+        shelf.color = SHELF_COLORS[nextIdx];
+        saveState();
+        renderShelfManagerList();
+        if (!document.getElementById('gameModalBackdrop')?.hidden) renderGameShelvesPicker();
+        renderApp();
+      });
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.className = 'shelf-name-input';
+      nameInput.maxLength = 28;
+      nameInput.value = shelf.name;
+      nameInput.setAttribute('aria-label', `Shelf name ${shelf.name}`);
+      nameInput.addEventListener('change', () => {
+        const nextName = nameInput.value.trim().slice(0, 28);
+        if (!nextName || nextName === shelf.name) {
+          nameInput.value = shelf.name;
+          return;
+        }
+        if (shelves.some((s) => s.id !== shelf.id && s.name.toLowerCase() === nextName.toLowerCase())) {
+          nameInput.value = shelf.name;
+          showToast('A shelf with that name already exists');
+          return;
+        }
+        pushUndoSnapshot(`Rename shelf ${shelf.name}`);
+        shelf.name = nextName;
+        saveState();
+        renderShelfManagerList();
+        if (!document.getElementById('gameModalBackdrop')?.hidden) renderGameShelvesPicker();
+        renderApp();
+        showUndoToast(`Renamed shelf to "${nextName}"`);
+      });
+
+      const count = document.createElement('span');
+      count.className = 'shelf-manager-count';
+      const numGames = state.games.filter((g) => (g.shelfIds || []).includes(shelf.id)).length;
+      count.textContent = `${numGames} ${numGames === 1 ? 'game' : 'games'}`;
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'icon-btn icon-btn--danger';
+      delBtn.title = `Delete ${shelf.name}`;
+      delBtn.setAttribute('aria-label', `Delete shelf ${shelf.name}`);
+      delBtn.append(createIconSvg('trash'));
+      delBtn.addEventListener('click', () => {
+        pushUndoSnapshot(`Delete shelf ${shelf.name}`);
+        state.preferences.shelves = getShelves().filter((s) => s.id !== shelf.id);
+        state.games.forEach((g) => {
+          if (Array.isArray(g.shelfIds)) {
+            g.shelfIds = g.shelfIds.filter((id) => id !== shelf.id);
+          }
+        });
+        ui.modalShelfIds = ui.modalShelfIds.filter((id) => id !== shelf.id);
+        if (ui.shelfFilter === shelf.id) ui.shelfFilter = 'All';
+        saveState();
+        renderShelfManagerList();
+        if (!document.getElementById('gameModalBackdrop')?.hidden) renderGameShelvesPicker();
+        renderApp();
+        showUndoToast(`Deleted shelf "${shelf.name}"`);
+      });
+
+      row.append(colorBtn, nameInput, count, delBtn);
+      return row;
+    })
+  );
+}
+
+function openShelfManagerModal() {
+  const nameInput = document.getElementById('newShelfNameInput');
+  if (nameInput) nameInput.value = '';
+  renderShelfManagerList();
+  openModal('shelfManagerModalBackdrop');
+  setTimeout(() => nameInput && nameInput.focus(), 40);
+}
+
+// ---------- Command Palette (Cmd/Ctrl+K) ----------
+
+function getCommandPaletteItems(query) {
+  const q = String(query || '').trim().toLowerCase();
+  const items = [];
+
+  if (undoStack.length > 0) {
+    const top = undoStack[undoStack.length - 1];
+    items.push({
+      id: 'act-undo',
+      group: 'Undo',
+      title: `Undo: ${top.label}`,
+      subtitle: `${undoStack.length} recent ${undoStack.length === 1 ? 'change' : 'changes'} available`,
+      badge: 'Ctrl/⌘Z',
+      keywords: 'undo revert restore back',
+      run: () => performUndo()
+    });
+  }
+
+  const actions = [
+    {
+      id: 'act-add-game',
+      group: 'Actions',
+      title: 'Add New Game',
+      subtitle: 'Open full game editor modal',
+      badge: 'Action',
+      keywords: 'create track new game',
+      run: () => openGameModal(null)
+    },
+    {
+      id: 'act-quick-add',
+      group: 'Actions',
+      title: 'Toggle Quick-Add Bar',
+      subtitle: 'Rapidly add titles inline',
+      badge: 'Action',
+      keywords: 'quick add inline fast',
+      run: () => toggleQuickAddBar()
+    },
+    {
+      id: 'act-pick-next',
+      group: 'Actions',
+      title: 'Pick Next Backlog Game',
+      subtitle: 'Weighted random suggestion from Backlog & Paused',
+      badge: 'Action',
+      keywords: 'random backlog roll pick',
+      run: () => openBacklogPicker()
+    },
+    {
+      id: 'act-shelves',
+      group: 'Actions',
+      title: 'Manage Custom Shelves',
+      subtitle: 'Create, rename, or recolor shelves',
+      badge: 'Shelves',
+      keywords: 'collections folders backlog shelves',
+      run: () => openShelfManagerModal()
+    },
+    {
+      id: 'act-csv-import',
+      group: 'Actions',
+      title: 'Import Games via CSV Wizard',
+      subtitle: 'Map columns and preview spreadsheet imports',
+      badge: 'Import',
+      keywords: 'csv import spreadsheet excel backlog',
+      run: () => openCsvImportModal()
+    },
+    {
+      id: 'act-play-queue',
+      group: 'Actions',
+      title: ui.tab === 'games' && ui.queueExpandedInGames ? 'Collapse Play Queue' : 'View Play Queue',
+      subtitle: `${getPlayQueueIds().length} games queued to play next`,
+      badge: 'Queue',
+      keywords: 'up next drag reorder play queue',
+      run: () => {
+        ui.tab = 'games';
+        ui.queueExpandedInGames = true;
+        renderApp();
+      }
+    },
+    {
+      id: 'act-theme',
+      group: 'Actions',
+      title: state.preferences.theme === 'dark' ? 'Switch to Light Glass' : 'Switch to Dark Glass',
+      subtitle: 'Toggle surface theme and contrast mode',
+      badge: 'Theme',
+      keywords: 'dark light glass appearance theme',
+      run: () => {
+        state.preferences.theme = state.preferences.theme === 'dark' ? 'light' : 'dark';
+        applyAppearance();
+        saveState();
+        renderAppearanceControls();
+      }
+    },
+    {
+      id: 'act-export-json',
+      group: 'Actions',
+      title: 'Export JSON Backup',
+      subtitle: 'Download full local tracker snapshot',
+      badge: 'Backup',
+      keywords: 'json export download backup',
+      run: () => exportJsonBackup()
+    },
+    {
+      id: 'act-export-csv',
+      group: 'Actions',
+      title: 'Export Library CSV',
+      subtitle: 'Download games list as spreadsheet CSV',
+      badge: 'Export',
+      keywords: 'csv spreadsheet export',
+      run: () => exportGamesCsv()
+    }
+  ];
+
+  const navTabs = [
+    { id: 'tab-games', title: 'Go to Active Games', tab: 'games', subtitle: 'Playing queue, quick log & streak' },
+    { id: 'tab-library', title: 'Go to Game Library', tab: 'library', subtitle: 'All statuses, custom shelves & tags' },
+    { id: 'tab-stats', title: 'Go to Gaming Stats', tab: 'stats', subtitle: 'Heatmap, charts, goals & achievements' },
+    { id: 'tab-streams', title: 'Go to Live Streams', tab: 'streams', subtitle: 'Followed creators & streams' },
+    { id: 'tab-new', title: 'Go to New & Upcoming', tab: 'new', subtitle: 'Upcoming releases & wishlist' }
+  ].map((t) => ({
+    id: t.id,
+    group: 'Navigation',
+    title: t.title,
+    subtitle: t.subtitle,
+    badge: 'Tab',
+    keywords: `tab navigate ${t.tab}`,
+    run: () => {
+      ui.tab = t.tab;
+      renderApp();
+    }
+  }));
+
+  const shelfItems = getShelves().map((shelf) => {
+    const count = state.games.filter((g) => (g.shelfIds || []).includes(shelf.id)).length;
+    return {
+      id: `shelf-${shelf.id}`,
+      group: 'Shelves',
+      title: `Shelf: ${shelf.name}`,
+      subtitle: `${count} ${count === 1 ? 'game' : 'games'} · Filter Library by shelf`,
+      badge: 'Shelf',
+      keywords: `shelf collection ${shelf.name}`,
+      run: () => {
+        ui.tab = 'library';
+        ui.shelfFilter = shelf.id;
+        ui.statusFilter = 'All';
+        renderApp();
+      }
+    };
+  });
+
+  const gameItems = state.games.map((g) => ({
+    id: `game-${g.id}`,
+    group: 'Games',
+    title: g.title,
+    subtitle: `${g.platform} · ${g.status} · ${g.progress}%${(g.tags || []).length ? ` · ${(g.tags || []).slice(0, 3).map((t) => `#${t}`).join(' ')}` : ''}`,
+    badge: formatHoursLabel(g.hours),
+    keywords: `${g.platform} ${g.genre} ${g.status} ${(g.tags || []).join(' ')} ${g.notes || ''}`,
+    run: () => openHistoryModal(g.id, 'sessions')
+  }));
+
+  items.push(...actions, ...navTabs, ...shelfItems, ...gameItems);
+
+  const filtered = q
+    ? items.filter((it) => `${it.title} ${it.subtitle} ${it.keywords}`.toLowerCase().includes(q))
+    : items;
+
+  return filtered.slice(0, 32);
+}
+
+function executeCommandItem(item) {
+  if (!item) return;
+  closeModal('commandPaletteBackdrop');
+  item.run();
+}
+
+function renderCommandPalette() {
+  const resultsEl = document.getElementById('commandPaletteResults');
+  if (!resultsEl) return;
+  const items = getCommandPaletteItems(ui.cmdQuery);
+  if (ui.cmdSelectedIndex >= items.length) ui.cmdSelectedIndex = Math.max(0, items.length - 1);
+
+  if (items.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'cmd-empty';
+    empty.textContent = 'No matching commands, shelves, or games.';
+    resultsEl.replaceChildren(empty);
+    return;
+  }
+
+  const nodes = [];
+  let lastGroup = '';
+  items.forEach((item, idx) => {
+    if (item.group !== lastGroup) {
+      lastGroup = item.group;
+      const gLabel = document.createElement('div');
+      gLabel.className = 'cmd-group-label';
+      gLabel.textContent = lastGroup;
+      nodes.push(gLabel);
+    }
+
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = `cmd-item${idx === ui.cmdSelectedIndex ? ' is-selected' : ''}`;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(idx === ui.cmdSelectedIndex));
+
+    const copy = document.createElement('div');
+    copy.className = 'cmd-item-copy';
+    const title = document.createElement('span');
+    title.className = 'cmd-item-title';
+    title.textContent = item.title;
+    const sub = document.createElement('span');
+    sub.className = 'cmd-item-sub';
+    sub.textContent = item.subtitle;
+    copy.append(title, sub);
+
+    const badge = document.createElement('span');
+    badge.className = 'cmd-item-badge';
+    badge.textContent = item.badge;
+
+    row.append(copy, badge);
+    row.addEventListener('mouseenter', () => {
+      ui.cmdSelectedIndex = idx;
+      resultsEl.querySelectorAll('.cmd-item').forEach((el, elIdx) => {
+        el.classList.toggle('is-selected', elIdx === idx);
+        el.setAttribute('aria-selected', String(elIdx === idx));
+      });
+    });
+    row.addEventListener('click', () => executeCommandItem(item));
+    nodes.push(row);
+  });
+
+  resultsEl.replaceChildren(...nodes);
+  const selectedEl = resultsEl.querySelector('.cmd-item.is-selected');
+  if (selectedEl && typeof selectedEl.scrollIntoView === 'function') {
+    selectedEl.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function openCommandPalette() {
+  closeAllModals();
+  ui.cmdQuery = '';
+  ui.cmdSelectedIndex = 0;
+  const input = document.getElementById('commandPaletteInput');
+  if (input) input.value = '';
+  renderCommandPalette();
+  openModal('commandPaletteBackdrop');
+  setTimeout(() => input && input.focus(), 20);
+}
+
+// ---------- CSV Import Wizard ----------
+
+const SAMPLE_IMPORT_CSV = [
+  'Title,Platform,Status,Priority,Genre,Progress,Hours,Rating,Tags,Notes',
+  'Hollow Knight,PC,Backlog,High,Metroidvania,0,0,5,"Indie, Soulslike",Play before Silksong',
+  'Persona 5 Royal,PS5,Playing,High,JRPG,45,38.5,5,"Story, Turn-based",Just finished Futaba palace',
+  'Balatro,Switch,Playing,Normal,Roguelike,70,18,5,"Indie, Roguelike, Short",One more ante run',
+  'Astro Bot,PS5,Completed,Normal,Platformer,100,14,5,"Short, Platinum",All VIP bots rescued'
+].join('\n');
+
+function parseCsvText(rawText) {
+  const clean = String(rawText || '').replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(cell.trim());
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && clean[i + 1] === '\n') i += 1;
+      row.push(cell.trim());
+      if (row.some((v) => v !== '')) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell.trim());
+  if (row.some((v) => v !== '')) rows.push(row);
+  return rows;
+}
+
+function autoDetectCsvField(header) {
+  const h = String(header || '').trim().toLowerCase();
+  if (!h) return 'ignore';
+  if (/^(title|game|game title|name)$/.test(h)) return 'title';
+  if (/^(platform|system|console)$/.test(h)) return 'platform';
+  if (/^(status|state)$/.test(h)) return 'status';
+  if (/^(priority)$/.test(h)) return 'priority';
+  if (/^(genre|category)$/.test(h)) return 'genre';
+  if (/^(progress|progress \(%\)|completion|pct|%)$/.test(h)) return 'progress';
+  if (/^(hours|hours played|playtime|time)$/.test(h)) return 'hours';
+  if (/^(rating|score|stars)$/.test(h)) return 'rating';
+  if (/^(tags|tag|labels)$/.test(h)) return 'tags';
+  if (/^(notes|note|comments|comment)$/.test(h)) return 'notes';
+  return 'ignore';
+}
+
+function normalizeImportedPlatform(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (!v) return state.profile.platform || 'PC';
+  if (v.includes('ps5') || v.includes('playstation')) return 'PS5';
+  if (v.includes('xbox')) return 'Xbox';
+  if (v.includes('switch') || v.includes('nintendo')) return 'Switch';
+  if (v.includes('pc') || v.includes('steam') || v.includes('windows') || v.includes('deck')) return 'PC';
+  return state.profile.platform || 'PC';
+}
+
+function normalizeImportedStatus(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (!v) return 'Backlog';
+  if (v.includes('comp') || v.includes('done') || v.includes('beat') || v.includes('finish')) return 'Completed';
+  if (v.includes('play') || v.includes('active') || v.includes('current')) return 'Playing';
+  if (v.includes('paus') || v.includes('hold')) return 'Paused';
+  if (v.includes('back') || v.includes('wish') || v.includes('plan') || v.includes('queue')) return 'Backlog';
+  return 'Backlog';
+}
+
+function normalizeImportedPriority(raw) {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v.startsWith('h')) return 'High';
+  if (v.startsWith('l')) return 'Low';
+  return 'Normal';
+}
+
+function mapCsvRowToRecord(row, mapping) {
+  const record = {
+    title: '',
+    platform: state.profile.platform || 'PC',
+    status: 'Backlog',
+    priority: 'Normal',
+    genre: 'Adventure',
+    progress: null,
+    hours: 0,
+    rating: 0,
+    tags: [],
+    notes: ''
+  };
+
+  mapping.forEach((field, colIdx) => {
+    if (!field || field === 'ignore') return;
+    const raw = row[colIdx] ?? '';
+    if (field === 'title') record.title = String(raw).trim().slice(0, 80);
+    else if (field === 'platform') record.platform = normalizeImportedPlatform(raw);
+    else if (field === 'status') record.status = normalizeImportedStatus(raw);
+    else if (field === 'priority') record.priority = normalizeImportedPriority(raw);
+    else if (field === 'genre') record.genre = String(raw).trim().slice(0, 32) || 'Adventure';
+    else if (field === 'progress') {
+      const n = parseFloat(String(raw).replace(/%/g, ''));
+      record.progress = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : 0;
+    } else if (field === 'hours') {
+      const n = parseFloat(String(raw).replace(/[^0-9.]/g, ''));
+      record.hours = Number.isFinite(n) ? Math.max(0, Math.min(9999, Math.round(n * 10) / 10)) : 0;
+    } else if (field === 'rating') {
+      const n = parseFloat(String(raw));
+      record.rating = Number.isFinite(n) ? Math.max(0, Math.min(5, Math.round(n))) : 0;
+    } else if (field === 'tags') {
+      record.tags = normalizeTagsList(String(raw).split(/[,;|]/));
+    } else if (field === 'notes') {
+      record.notes = String(raw).trim().slice(0, 240);
+    }
+  });
+
+  if (record.progress === null) {
+    record.progress = record.status === 'Completed' ? 100 : 0;
+  } else if (record.progress === 100 && record.status === 'Playing') {
+    record.status = 'Completed';
+  }
+
+  return record;
+}
+
+function loadCsvIntoWizard(csvText, sourceLabel) {
+  const parsed = parseCsvText(csvText);
+  const statusEl = document.getElementById('csvFileStatus');
+  if (parsed.length < 2) {
+    ui.csvWizard = null;
+    if (statusEl) statusEl.textContent = 'Need a header row plus at least 1 data row.';
+    renderCsvMappingAndPreview();
+    return;
+  }
+  const headers = parsed[0].map((h, idx) => h || `Column ${idx + 1}`);
+  const rows = parsed.slice(1);
+  ui.csvWizard = {
+    sourceLabel: sourceLabel || 'CSV',
+    headers,
+    rows,
+    mapping: headers.map(autoDetectCsvField),
+    duplicatePolicy: document.getElementById('csvDuplicatePolicy')?.value || 'skip',
+    targetShelfId: document.getElementById('csvTargetShelfSelect')?.value || ''
+  };
+  if (statusEl) {
+    statusEl.textContent = `${ui.csvWizard.sourceLabel} · ${rows.length} ${rows.length === 1 ? 'row' : 'rows'} detected`;
+  }
+  renderCsvMappingAndPreview();
+}
+
+function renderCsvMappingAndPreview() {
+  const section = document.getElementById('csvMappingSection');
+  const mapGrid = document.getElementById('csvMappingGrid');
+  const previewBody = document.getElementById('csvPreviewBody');
+  const previewSummary = document.getElementById('csvPreviewSummary');
+  const confirmBtn = document.getElementById('csvConfirmImportBtn');
+  const shelfSelect = document.getElementById('csvTargetShelfSelect');
+
+  if (!section || !mapGrid || !previewBody || !confirmBtn) return;
+  const wiz = ui.csvWizard;
+  if (!wiz) {
+    section.hidden = true;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = 'Import Games';
+    return;
+  }
+
+  section.hidden = false;
+
+  if (shelfSelect) {
+    const prevShelf = wiz.targetShelfId || '';
+    const shelfOpts = [
+      Object.assign(document.createElement('option'), { value: '', textContent: 'None' }),
+      ...getShelves().map((s) => Object.assign(document.createElement('option'), { value: s.id, textContent: s.name }))
+    ];
+    shelfSelect.replaceChildren(...shelfOpts);
+    shelfSelect.value = getShelves().some((s) => s.id === prevShelf) ? prevShelf : '';
+    wiz.targetShelfId = shelfSelect.value;
+  }
+
+  mapGrid.replaceChildren(
+    ...wiz.headers.map((header, idx) => {
+      const box = document.createElement('label');
+      box.className = 'csv-map-item';
+      const lbl = document.createElement('span');
+      lbl.className = 'csv-map-col';
+      lbl.textContent = header;
+      const sel = document.createElement('select');
+      sel.setAttribute('aria-label', `Map column ${header}`);
+      CSV_FIELD_OPTIONS.forEach((opt) => {
+        const optEl = document.createElement('option');
+        optEl.value = opt.id;
+        optEl.textContent = opt.label;
+        sel.append(optEl);
+      });
+      sel.value = wiz.mapping[idx] || 'ignore';
+      sel.addEventListener('change', () => {
+        wiz.mapping[idx] = sel.value;
+        renderCsvPreviewOnly();
+      });
+      box.append(lbl, sel);
+      return box;
+    })
+  );
+
+  renderCsvPreviewOnly();
+}
+
+function renderCsvPreviewOnly() {
+  const previewBody = document.getElementById('csvPreviewBody');
+  const previewSummary = document.getElementById('csvPreviewSummary');
+  const confirmBtn = document.getElementById('csvConfirmImportBtn');
+  const wiz = ui.csvWizard;
+  if (!wiz || !previewBody || !confirmBtn) return;
+
+  const existingByTitle = new Map(state.games.map((g) => [g.title.toLowerCase(), g]));
+  let importCount = 0;
+  let updateCount = 0;
+  let skipCount = 0;
+
+  const tableRows = wiz.rows.slice(0, 50).map((row) => {
+    const rec = mapCsvRowToRecord(row, wiz.mapping);
+    let action = 'Import';
+    let badgeTone = 'import';
+    if (!rec.title) {
+      action = 'Missing Title';
+      badgeTone = 'skip';
+      skipCount += 1;
+    } else if (existingByTitle.has(rec.title.toLowerCase())) {
+      if (wiz.duplicatePolicy === 'update') {
+        action = 'Update';
+        badgeTone = 'update';
+        updateCount += 1;
+      } else if (wiz.duplicatePolicy === 'allow') {
+        action = 'Import Copy';
+        badgeTone = 'import';
+        importCount += 1;
+      } else {
+        action = 'Skip';
+        badgeTone = 'skip';
+        skipCount += 1;
+      }
+    } else {
+      importCount += 1;
+    }
+
+    const tr = document.createElement('tr');
+    const cells = [
+      rec.title || '—',
+      rec.platform,
+      rec.status,
+      formatHoursLabel(rec.hours),
+      `${rec.progress}%`
+    ];
+    cells.forEach((val) => {
+      const td = document.createElement('td');
+      td.textContent = val;
+      tr.append(td);
+    });
+    const actTd = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = `csv-action-badge is-${badgeTone}`;
+    badge.textContent = action;
+    actTd.append(badge);
+    tr.append(actTd);
+    return tr;
+  });
+
+  if (wiz.rows.length > 50) {
+    wiz.rows.slice(50).forEach((row) => {
+      const rec = mapCsvRowToRecord(row, wiz.mapping);
+      if (!rec.title) skipCount += 1;
+      else if (existingByTitle.has(rec.title.toLowerCase())) {
+        if (wiz.duplicatePolicy === 'update') updateCount += 1;
+        else if (wiz.duplicatePolicy === 'allow') importCount += 1;
+        else skipCount += 1;
+      } else {
+        importCount += 1;
+      }
+    });
+  }
+
+  previewBody.replaceChildren(...tableRows);
+  const totalActionable = importCount + updateCount;
+  if (previewSummary) {
+    previewSummary.textContent = `${importCount} new · ${updateCount} update · ${skipCount} skipped`;
+  }
+  confirmBtn.disabled = totalActionable === 0;
+  confirmBtn.textContent = totalActionable > 0
+    ? `Import ${totalActionable} ${totalActionable === 1 ? 'Game' : 'Games'}`
+    : 'Import Games';
+}
+
+function commitCsvImport() {
+  const wiz = ui.csvWizard;
+  if (!wiz) return;
+  const records = wiz.rows.map((r) => mapCsvRowToRecord(r, wiz.mapping)).filter((r) => r.title);
+  if (records.length === 0) {
+    showToast('Map a Title column before importing');
+    return;
+  }
+
+  pushUndoSnapshot(`CSV import (${records.length} rows)`);
+  const existingByTitle = new Map(state.games.map((g) => [g.title.toLowerCase(), g]));
+  let added = 0;
+  let updated = 0;
+  const coverIds = PRESET_COVERS.map((c) => c.id);
+
+  records.forEach((rec, idx) => {
+    const existing = existingByTitle.get(rec.title.toLowerCase());
+    if (existing && wiz.duplicatePolicy === 'skip') return;
+    if (existing && wiz.duplicatePolicy === 'update') {
+      existing.platform = rec.platform;
+      existing.status = rec.status;
+      existing.priority = rec.priority;
+      existing.genre = rec.genre;
+      existing.progress = rec.progress;
+      existing.hours = rec.hours;
+      if (rec.rating > 0) existing.rating = rec.rating;
+      if (rec.tags.length > 0) existing.tags = normalizeTagsList([...(existing.tags || []), ...rec.tags]);
+      if (rec.notes) existing.notes = rec.notes;
+      if (wiz.targetShelfId && !(existing.shelfIds || []).includes(wiz.targetShelfId)) {
+        existing.shelfIds = [...(existing.shelfIds || []), wiz.targetShelfId];
+      }
+      if (rec.status === 'Completed' && !existing.completedAt) existing.completedAt = Date.now();
+      existing.updatedAt = Date.now();
+      updated += 1;
+      return;
+    }
+
+    const coverId = coverIds[idx % coverIds.length] || 'cover-cyan';
+    state.games.unshift({
+      id: `game-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+      title: rec.title,
+      platform: rec.platform,
+      genre: rec.genre,
+      status: rec.status,
+      priority: rec.priority,
+      progress: rec.progress,
+      hours: rec.hours,
+      rating: rec.rating,
+      coverId,
+      customCoverDataUrl: '',
+      notes: rec.notes,
+      tags: rec.tags,
+      shelfIds: wiz.targetShelfId ? [wiz.targetShelfId] : [],
+      checklist: [],
+      sessions: [],
+      journal: [],
+      completedAt: rec.status === 'Completed' ? Date.now() : 0,
+      updatedAt: Date.now()
+    });
+    added += 1;
+  });
+
+  if (added + updated === 0) {
+    undoStack.pop();
+    showToast('No new or updated games matched your settings');
+    return;
+  }
+
+  saveState();
+  closeModal('csvImportModalBackdrop');
+  ui.csvWizard = null;
+  if (wiz.targetShelfId) {
+    ui.tab = 'library';
+    ui.shelfFilter = wiz.targetShelfId;
+  } else if (added > 0) {
+    ui.tab = 'library';
+  }
+  renderApp();
+  showUndoToast(`CSV imported: ${added} added, ${updated} updated`);
+}
+
+function openCsvImportModal() {
+  ui.csvWizard = null;
+  const fileStatus = document.getElementById('csvFileStatus');
+  const pasteInput = document.getElementById('csvPasteInput');
+  const dupSel = document.getElementById('csvDuplicatePolicy');
+  const shelfSel = document.getElementById('csvTargetShelfSelect');
+  if (fileStatus) fileStatus.textContent = 'No CSV loaded yet';
+  if (pasteInput) pasteInput.value = '';
+  if (dupSel) dupSel.value = 'skip';
+  if (shelfSel) shelfSel.value = '';
+  renderCsvMappingAndPreview();
+  openModal('csvImportModalBackdrop');
+}
+
 // ---------- Event Wiring ----------
 
 function wireEvents() {
   dom.sidebarBadgesBtn.addEventListener('click', jumpToAchievements);
   if (dom.sidebarGoalsBtn) dom.sidebarGoalsBtn.addEventListener('click', jumpToMonthlyGoals);
   dom.achievementToast.addEventListener('click', jumpToAchievements);
+  if (dom.commandPaletteBtn) dom.commandPaletteBtn.addEventListener('click', openCommandPalette);
+  if (dom.manageShelvesBtn) dom.manageShelvesBtn.addEventListener('click', openShelfManagerModal);
+  const modalManageShelvesBtn = document.getElementById('gameModalManageShelvesBtn');
+  if (modalManageShelvesBtn) modalManageShelvesBtn.addEventListener('click', openShelfManagerModal);
+  const openCsvBtn = document.getElementById('openCsvImportBtn');
+  if (openCsvBtn) {
+    openCsvBtn.addEventListener('click', () => {
+      closeModal('profileModalBackdrop');
+      openCsvImportModal();
+    });
+  }
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       ui.tab = btn.dataset.tab;
@@ -5697,6 +7047,7 @@ function wireEvents() {
       const progressVal = Math.max(0, Math.min(100, Math.round(Number(document.getElementById('timerFinishProgress').value) || 0)));
       const noteVal = document.getElementById('timerFinishNote').value.trim();
 
+      pushUndoSnapshot(`Log timed session for ${game.title}`);
       const session = {
         id: `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         hours: hoursVal,
@@ -5724,7 +7075,7 @@ function wireEvents() {
       saveState();
       closeModal('timerFinishModalBackdrop');
       renderApp();
-      showToast(`Logged +${formatHoursLabel(hoursVal)} for ${game.title}`);
+      showUndoToast(`Logged +${formatHoursLabel(hoursVal)} for ${game.title}`);
     });
   }
 
@@ -5744,6 +7095,7 @@ function wireEvents() {
       dom.quickAddTitle.focus();
       return;
     }
+    pushUndoSnapshot(`Quick-add ${title}`);
     const status = dom.quickAddStatus.value;
     const isDone = status === 'Completed';
     state.games.unshift({
@@ -5759,8 +7111,11 @@ function wireEvents() {
       coverId: 'cover-cyan',
       customCoverDataUrl: '',
       notes: '',
+      tags: [],
+      shelfIds: ui.tab === 'library' && ui.shelfFilter !== 'All' ? [ui.shelfFilter] : [],
       checklist: [],
       sessions: [],
+      journal: [],
       completedAt: isDone ? Date.now() : 0,
       updatedAt: Date.now()
     });
@@ -5768,7 +7123,7 @@ function wireEvents() {
     saveState();
     renderApp();
     dom.quickAddTitle.focus();
-    showToast(`Quick-added ${title}`);
+    showUndoToast(`Quick-added ${title}`);
   });
 
   // History modal tab switching & checklist
@@ -5851,6 +7206,7 @@ function wireEvents() {
     const input = document.getElementById('checklistItemInput');
     const text = input.value.trim();
     if (!text) return;
+    pushUndoSnapshot(`Add goal to ${game.title}`);
     if (!Array.isArray(game.checklist)) game.checklist = [];
     game.checklist.push({
       id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -5868,6 +7224,7 @@ function wireEvents() {
   document.getElementById('syncProgressFromChecklistBtn').addEventListener('click', () => {
     const game = state.games.find((g) => g.id === ui.historyGameId);
     if (!game || !Array.isArray(game.checklist) || game.checklist.length === 0) return;
+    pushUndoSnapshot(`Sync progress for ${game.title}`);
     const done = game.checklist.filter((c) => c.done).length;
     const pct = Math.round((done / game.checklist.length) * 100);
     game.progress = pct;
@@ -5883,7 +7240,7 @@ function wireEvents() {
     renderHistoryModal();
     renderChecklistPane(game);
     renderApp();
-    showToast(`Synced progress to ${pct}%`);
+    showUndoToast(`Synced progress to ${pct}%`);
   });
 
   document.getElementById('resetShortcutsBtn').addEventListener('click', () => {
@@ -5929,8 +7286,139 @@ function wireEvents() {
     });
   });
 
-  // Global keyboard handler (Escape + customizable shortcuts + recording)
+  // Command Palette input + keyboard navigation
+  const cmdInput = document.getElementById('commandPaletteInput');
+  if (cmdInput) {
+    cmdInput.addEventListener('input', () => {
+      ui.cmdQuery = cmdInput.value;
+      ui.cmdSelectedIndex = 0;
+      renderCommandPalette();
+    });
+    cmdInput.addEventListener('keydown', (e) => {
+      const items = getCommandPaletteItems(ui.cmdQuery);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (items.length > 0) {
+          ui.cmdSelectedIndex = (ui.cmdSelectedIndex + 1) % items.length;
+          renderCommandPalette();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (items.length > 0) {
+          ui.cmdSelectedIndex = (ui.cmdSelectedIndex - 1 + items.length) % items.length;
+          renderCommandPalette();
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (items[ui.cmdSelectedIndex]) executeCommandItem(items[ui.cmdSelectedIndex]);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeModal('commandPaletteBackdrop');
+      }
+    });
+  }
+
+  // Shelf Manager create form
+  const shelfCreateForm = document.getElementById('shelfCreateForm');
+  if (shelfCreateForm) {
+    shelfCreateForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('newShelfNameInput');
+      const colorSel = document.getElementById('newShelfColorSelect');
+      const name = input.value.trim().slice(0, 28);
+      if (!name) {
+        input.focus();
+        return;
+      }
+      if (getShelves().some((s) => s.name.toLowerCase() === name.toLowerCase())) {
+        showToast('A shelf with that name already exists');
+        input.focus();
+        return;
+      }
+      pushUndoSnapshot(`Create shelf ${name}`);
+      const newShelf = {
+        id: `sh-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        name,
+        color: SHELF_COLORS.includes(colorSel.value) ? colorSel.value : 'teal'
+      };
+      state.preferences.shelves = [...getShelves(), newShelf];
+      input.value = '';
+      saveState();
+      renderShelfManagerList();
+      if (!document.getElementById('gameModalBackdrop')?.hidden) {
+        ui.modalShelfIds.push(newShelf.id);
+        renderGameShelvesPicker();
+      }
+      renderApp();
+      showUndoToast(`Created shelf "${name}"`);
+    });
+  }
+
+  // CSV Import Wizard handlers
+  const csvFileInput = document.getElementById('csvFileInput');
+  if (csvFileInput) {
+    csvFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        loadCsvIntoWizard(text, file.name);
+      } catch {
+        showToast('Could not read CSV file');
+      }
+    });
+  }
+
+  const csvLoadSampleBtn = document.getElementById('csvLoadSampleBtn');
+  if (csvLoadSampleBtn) {
+    csvLoadSampleBtn.addEventListener('click', () => {
+      const pasteEl = document.getElementById('csvPasteInput');
+      if (pasteEl) pasteEl.value = SAMPLE_IMPORT_CSV;
+      loadCsvIntoWizard(SAMPLE_IMPORT_CSV, 'sample-backlog.csv');
+    });
+  }
+
+  const csvParsePasteBtn = document.getElementById('csvParsePasteBtn');
+  if (csvParsePasteBtn) {
+    csvParsePasteBtn.addEventListener('click', () => {
+      const pasteEl = document.getElementById('csvPasteInput');
+      loadCsvIntoWizard(pasteEl?.value || '', 'Pasted CSV');
+    });
+  }
+
+  const csvDupSel = document.getElementById('csvDuplicatePolicy');
+  if (csvDupSel) {
+    csvDupSel.addEventListener('change', () => {
+      if (!ui.csvWizard) return;
+      ui.csvWizard.duplicatePolicy = csvDupSel.value;
+      renderCsvPreviewOnly();
+    });
+  }
+
+  const csvShelfSel = document.getElementById('csvTargetShelfSelect');
+  if (csvShelfSel) {
+    csvShelfSel.addEventListener('change', () => {
+      if (!ui.csvWizard) return;
+      ui.csvWizard.targetShelfId = csvShelfSel.value;
+    });
+  }
+
+  const csvConfirmBtn = document.getElementById('csvConfirmImportBtn');
+  if (csvConfirmBtn) {
+    csvConfirmBtn.addEventListener('click', commitCsvImport);
+  }
+
+  // Global keyboard handler (Cmd/Ctrl+K + Cmd/Ctrl+Z + Escape + customizable shortcuts + recording)
   document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k' && !ui.recordingShortcutId) {
+      e.preventDefault();
+      const backdrop = document.getElementById('commandPaletteBackdrop');
+      if (backdrop && !backdrop.hidden) closeModal('commandPaletteBackdrop');
+      else openCommandPalette();
+      return;
+    }
+
     if (e.key === 'Escape') {
       if (ui.recordingShortcutId) {
         ui.recordingShortcutId = null;
@@ -5964,7 +7452,15 @@ function wireEvents() {
     }
 
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) {
+    const inEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !inEditable) {
+      e.preventDefault();
+      performUndo();
+      return;
+    }
+
+    if (inEditable) {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -6032,6 +7528,11 @@ function wireEvents() {
 
   document.getElementById('gameTitleInput').addEventListener('input', renderCoverPicker);
 
+  const gameTagsInputEl = document.getElementById('gameTagsInput');
+  if (gameTagsInputEl) {
+    gameTagsInputEl.addEventListener('input', renderGameTagSuggestions);
+  }
+
   document.getElementById('gameCoverUpload').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -6061,6 +7562,7 @@ function wireEvents() {
     let status = document.getElementById('gameStatusInput').value;
     if (progress === 100 && status === 'Playing') status = 'Completed';
 
+    const validShelfIds = new Set(getShelves().map((s) => s.id));
     const payload = {
       title,
       platform: document.getElementById('gamePlatformInput').value,
@@ -6073,8 +7575,12 @@ function wireEvents() {
       coverId: ui.selectedCoverId,
       customCoverDataUrl: ui.pendingCustomCover,
       notes: document.getElementById('gameNotesInput').value.trim(),
+      tags: parseTagInputValue(document.getElementById('gameTagsInput')?.value || ''),
+      shelfIds: ui.modalShelfIds.filter((sid) => validShelfIds.has(sid)),
       updatedAt: Date.now()
     };
+
+    pushUndoSnapshot(id ? `Edit ${title}` : `Add ${title}`);
 
     if (id) {
       const target = state.games.find((g) => g.id === id);
@@ -6086,16 +7592,17 @@ function wireEvents() {
         }
         Object.assign(target, payload);
       }
-      showToast(`Updated ${title}`);
+      showUndoToast(`Updated ${title}`);
     } else {
       state.games.unshift({
         id: `game-${Date.now()}`,
         checklist: [],
         sessions: [],
+        journal: [],
         completedAt: payload.status === 'Completed' ? Date.now() : 0,
         ...payload
       });
-      showToast(`Added ${title}`);
+      showUndoToast(`Added ${title}`);
     }
 
     saveState();
@@ -6223,6 +7730,7 @@ function wireEvents() {
     const progress = Math.max(0, Math.min(100, Math.round(Number(document.getElementById('sessionProgressInput').value) || 0)));
     const note = document.getElementById('sessionNoteInput').value.trim();
 
+    pushUndoSnapshot(`Log session for ${game.title}`);
     const session = {
       id: `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       hours,
@@ -6249,7 +7757,7 @@ function wireEvents() {
     saveState();
     renderHistoryModal();
     renderApp();
-    showToast(`Logged +${formatHoursLabel(hours)} for ${game.title}`);
+    showUndoToast(`Logged +${formatHoursLabel(hours)} for ${game.title}`);
   });
 
   // Backlog Picker Modal
@@ -6262,13 +7770,14 @@ function wireEvents() {
   document.getElementById('startPickedGameBtn').addEventListener('click', () => {
     const game = state.games.find((g) => g.id === ui.pickedBacklogId);
     if (!game) return;
+    pushUndoSnapshot(`Start ${game.title}`);
     game.status = 'Playing';
     game.updatedAt = Date.now();
     ui.tab = 'games';
     saveState();
     closeModal('backlogPickerModalBackdrop');
     renderApp();
-    showToast(`Now playing ${game.title}`);
+    showUndoToast(`Now playing ${game.title}`);
   });
 
   // Confirm modal
@@ -6310,6 +7819,7 @@ function wireEvents() {
     if (!st) return;
     const exists = state.games.some((g) => g.title.toLowerCase() === st.gameTitle.toLowerCase());
     if (exists) return;
+    pushUndoSnapshot(`Track ${st.gameTitle}`);
     state.games.unshift({
       id: `game-${Date.now()}`,
       title: st.gameTitle,
@@ -6323,15 +7833,18 @@ function wireEvents() {
       coverId: 'cover-cyan',
       customCoverDataUrl: '',
       notes: `Discovered via ${st.streamer} on ${st.platform}.`,
+      tags: [],
+      shelfIds: [],
       sessions: [],
       checklist: [],
+      journal: [],
       completedAt: 0,
       updatedAt: Date.now()
     });
     saveState();
     closeModal('streamModalBackdrop');
     renderApp();
-    showToast(`Added ${st.gameTitle} to Library`);
+    showUndoToast(`Added ${st.gameTitle} to Library`);
   });
 }
 
