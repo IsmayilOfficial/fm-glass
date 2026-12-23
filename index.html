@@ -75,6 +75,14 @@
             <span class="sidebar-badges-label" id="sidebarBadgesLabel">0 / 12 Badges</span>
           </button>
 
+          <button type="button" class="sidebar-sync-chip" id="sidebarSyncChip" aria-label="Local multi-tab sync status and backup diff tools" title="Local multi-tab sync and backup diff">
+            <span class="sidebar-sync-left">
+              <span class="sidebar-sync-dot" id="sidebarSyncDot" aria-hidden="true"></span>
+              <span class="sidebar-sync-label" id="sidebarSyncLabel">Local · Synced</span>
+            </span>
+            <span class="sidebar-sync-meta" id="sidebarSyncMeta">1 tab</span>
+          </button>
+
           <nav class="links" aria-label="Primary navigation">
             <button type="button" class="link" data-tab="streams">
               <img src="./images/twitch.png" alt="" referrerpolicy="no-referrer" />
@@ -581,6 +589,7 @@
               <span>Import JSON</span>
             </label>
             <button type="button" class="btn btn-secondary btn-sm" id="openCsvImportBtn">Import CSV</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="openSyncDiffBtn">Backup Diff</button>
             <button type="button" class="btn btn-secondary btn-sm" id="exportDataBtn">Export JSON</button>
             <button type="button" class="btn btn-secondary btn-sm" id="exportCsvBtn">Export CSV</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" id="resetDataBtn">Reset Demo Data</button>
@@ -1100,6 +1109,83 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-close-modal="csvImportModalBackdrop">Cancel</button>
         <button type="button" class="btn btn-primary" id="csvConfirmImportBtn" disabled>Import Games</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Sync & Backup Diff Modal -->
+  <div class="modal-backdrop" id="syncDiffModalBackdrop" hidden>
+    <div class="modal-panel modal-panel--lg" role="dialog" aria-modal="true" aria-labelledby="syncDiffTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="syncDiffTitle">Local Multi-Tab Sync &amp; Backup Diff</h2>
+          <p class="modal-subtitle">Real-time browser tab synchronization and selective JSON backup comparison.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="syncDiffModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="sync-diff-body">
+        <section class="sync-status-card" id="syncStatusCard" aria-label="Multi-tab sync status">
+          <div class="sync-status-top">
+            <div class="sync-status-ident">
+              <span class="sidebar-sync-dot" id="syncModalDot" aria-hidden="true"></span>
+              <div class="sync-status-copy">
+                <strong id="syncLiveTitle">Local Storage Sync Active</strong>
+                <span id="syncLiveSub">Watching same-browser tabs via BroadcastChannel</span>
+              </div>
+            </div>
+            <div class="sync-status-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="syncPingTabsBtn">Sync Tabs Now</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="syncCopySnapshotBtn">Copy JSON</button>
+            </div>
+          </div>
+          <div class="sync-activity-list" id="syncActivityList"></div>
+        </section>
+
+        <section class="diff-workspace" aria-label="Backup comparison and selective merge">
+          <div class="diff-source-bar">
+            <label class="btn btn-primary btn-sm file-label">
+              <input type="file" id="diffFileInput" accept="application/json,.json" hidden />
+              <span>Compare JSON File</span>
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" id="diffCompareSessionBtn">Session Changes</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="diffCompareCheckpointBtn">Saved Checkpoint</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="diffLoadSampleBtn">Sample Diff</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="diffSaveCheckpointBtn">Save Checkpoint</button>
+          </div>
+          <span class="helper-text" id="diffFileStatus">Pick a backup JSON file, compare session changes, or load a sample diff.</span>
+
+          <details class="csv-paste-details">
+            <summary>Or paste JSON snapshot text to compare</summary>
+            <textarea id="diffPasteInput" rows="3" placeholder="Paste an FM Glass backup JSON object..."></textarea>
+            <div class="csv-paste-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="diffParsePasteBtn">Compare Pasted JSON</button>
+            </div>
+          </details>
+
+          <div class="diff-results-section" id="diffResultsSection" hidden>
+            <div class="diff-summary-bar">
+              <div class="diff-summary-pills" id="diffSummaryPills"></div>
+              <div class="diff-select-actions">
+                <button type="button" class="link-btn-inline" id="diffSelectAllBtn">Select all changes</button>
+                <button type="button" class="link-btn-inline" id="diffSelectNoneBtn">Clear</button>
+              </div>
+            </div>
+            <div class="diff-list" id="diffList"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="syncDiffModalBackdrop">Close</button>
+        <div class="modal-footer-right">
+          <button type="button" class="btn btn-secondary" id="diffReplaceAllBtn" disabled>Replace Full State</button>
+          <button type="button" class="btn btn-primary" id="diffApplyMergeBtn" disabled>Merge Selected</button>
+        </div>
       </div>
     </div>
   </div>

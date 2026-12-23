@@ -1,4 +1,7 @@
 const STORAGE_KEY = 'fm_glass_tracker_v1';
+const CHECKPOINT_STORAGE_KEY = 'fm_glass_checkpoint_v1';
+const SYNC_CHANNEL_NAME = 'fm_glass_sync_v1';
+const TAB_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 const PLATFORMS = ['All', 'PS5', 'PC', 'Xbox', 'Switch'];
 const STATUSES = ['All', 'Playing', 'Completed', 'Paused', 'Backlog'];
@@ -847,6 +850,17 @@ function loadState() {
 let state = loadState();
 // Silently backfill already-earned badges on first load or migration so users aren't spammed
 evaluateAchievements({ notify: false });
+const sessionStartSnapshot = JSON.parse(JSON.stringify(state));
+
+const syncRuntime = {
+  channel: null,
+  peers: new Map(),
+  lastSyncAt: Date.now(),
+  lastSyncedRaw: localStorage.getItem(STORAGE_KEY) || JSON.stringify(state),
+  isSyncing: false,
+  pulseTimer: null,
+  activityLog: [{ id: 'sync-init', label: 'Session started (local storage ready)', at: Date.now() }]
+};
 
 let ui = {
   tab: 'games',
@@ -885,6 +899,7 @@ let ui = {
   cmdQuery: '',
   cmdSelectedIndex: 0,
   csvWizard: null,
+  diffWizard: null,
   toastTimer: null,
   achievementQueue: [],
   achievementToastTimer: null,
@@ -977,12 +992,20 @@ function saveState(options = {}) {
     state.preferences.changesSinceBackup = (state.preferences.changesSinceBackup || 0) + 1;
     evaluateAchievements({ notify: !options.silentAchievements });
   }
+  const serialized = JSON.stringify(state);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, serialized);
   } catch {
     showToast('Browser storage is full. Try removing custom uploaded images.');
     return;
   }
+  syncRuntime.lastSyncedRaw = serialized;
+  syncRuntime.lastSyncAt = Date.now();
+  pulseSyncChip(options.syncLabel || 'Saved locally & synced');
+  broadcastTabSyncMessage({
+    type: 'STATE_UPDATED',
+    syncLabel: options.syncLabel || 'Library updated'
+  });
   if (!options.isBackupAction && options.trackChange !== false) {
     maybeTriggerAutoBackup();
   }
@@ -1355,6 +1378,10 @@ const dom = {
   sidebarBadgesBtn: document.getElementById('sidebarBadgesBtn'),
   sidebarBadgesIcons: document.getElementById('sidebarBadgesIcons'),
   sidebarBadgesLabel: document.getElementById('sidebarBadgesLabel'),
+  sidebarSyncChip: document.getElementById('sidebarSyncChip'),
+  sidebarSyncDot: document.getElementById('sidebarSyncDot'),
+  sidebarSyncLabel: document.getElementById('sidebarSyncLabel'),
+  sidebarSyncMeta: document.getElementById('sidebarSyncMeta'),
   sidebarGoalsBtn: document.getElementById('sidebarGoalsBtn'),
   sidebarGoalsMonth: document.getElementById('sidebarGoalsMonth'),
   sidebarGoalsDays: document.getElementById('sidebarGoalsDays'),
@@ -1507,6 +1534,7 @@ function renderSidebar() {
   if (dom.sidebarCompletedVal) dom.sidebarCompletedVal.textContent = `${gStats.monthCompleted}/${gStats.completedTarget}`;
 
   renderAppearanceControls();
+  renderSidebarSyncChip();
 
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     const isActive = btn.dataset.tab === ui.tab;
@@ -5118,8 +5146,10 @@ function updateInstallButtonState() {
 }
 
 function updateConnectivityState() {
-  if (!dom.offlinePill) return;
-  dom.offlinePill.hidden = navigator.onLine !== false;
+  if (dom.offlinePill) {
+    dom.offlinePill.hidden = navigator.onLine !== false;
+  }
+  renderSidebarSyncChip();
 }
 
 function initPwaAndConnectivity() {
@@ -5219,6 +5249,7 @@ function closeAllModals() {
     'commandPaletteBackdrop',
     'shelfManagerModalBackdrop',
     'csvImportModalBackdrop',
+    'syncDiffModalBackdrop',
     'lightboxBackdrop'
   ].forEach(closeModal);
 }
@@ -6044,10 +6075,27 @@ function escapeCsvCell(value) {
   return str;
 }
 
+function saveLocalCheckpoint(silent = false) {
+  try {
+    const payload = {
+      savedAt: Date.now(),
+      state: cloneJsonSafe(state)
+    };
+    localStorage.setItem(CHECKPOINT_STORAGE_KEY, JSON.stringify(payload));
+    recordSyncLog('Saved local diff checkpoint');
+    if (!silent) showToast('Saved local checkpoint for future diffs');
+    return true;
+  } catch {
+    if (!silent) showToast('Could not save checkpoint (storage full)');
+    return false;
+  }
+}
+
 function exportJsonBackup() {
   state.preferences.lastBackupAt = Date.now();
   state.preferences.changesSinceBackup = 0;
-  saveState({ isBackupAction: true });
+  saveState({ isBackupAction: true, syncLabel: 'Backup exported' });
+  saveLocalCheckpoint(true);
   renderBackupBanner();
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -6361,6 +6409,15 @@ function getCommandPaletteItems(query) {
       badge: 'Import',
       keywords: 'csv import spreadsheet excel backlog',
       run: () => openCsvImportModal()
+    },
+    {
+      id: 'act-sync-diff',
+      group: 'Actions',
+      title: 'Local Sync & Backup Diff Inspector',
+      subtitle: `${getLivePeerCount() + 1} active browser tab${getLivePeerCount() > 0 ? 's' : ''} · Compare JSON backups`,
+      badge: 'Sync',
+      keywords: 'sync multi-tab diff compare backup merge json',
+      run: () => openSyncDiffModal()
     },
     {
       id: 'act-play-queue',
@@ -6949,10 +7006,573 @@ function openCsvImportModal() {
   openModal('csvImportModalBackdrop');
 }
 
+// ---------- Local Multi-Tab Sync & Backup Diff Inspector ----------
+
+function pruneStalePeers() {
+  const cutoff = Date.now() - 28000;
+  for (const [peerId, seenAt] of syncRuntime.peers.entries()) {
+    if (seenAt < cutoff) syncRuntime.peers.delete(peerId);
+  }
+}
+
+function getLivePeerCount() {
+  pruneStalePeers();
+  return syncRuntime.peers.size;
+}
+
+function recordSyncLog(label) {
+  syncRuntime.activityLog.unshift({
+    id: `slog-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    label,
+    at: Date.now()
+  });
+  if (syncRuntime.activityLog.length > 6) syncRuntime.activityLog.length = 6;
+  if (!document.getElementById('syncDiffModalBackdrop')?.hidden) {
+    renderSyncActivityList();
+  }
+}
+
+function broadcastTabSyncMessage(payload) {
+  if (!syncRuntime.channel) return;
+  try {
+    syncRuntime.channel.postMessage({
+      ...payload,
+      tabId: TAB_ID,
+      sentAt: Date.now()
+    });
+  } catch {
+    // Ignore closed-channel edge cases
+  }
+}
+
+function pulseSyncChip(logLabel) {
+  if (logLabel) recordSyncLog(logLabel);
+  syncRuntime.isSyncing = true;
+  if (syncRuntime.pulseTimer) clearTimeout(syncRuntime.pulseTimer);
+  renderSidebarSyncChip();
+  syncRuntime.pulseTimer = setTimeout(() => {
+    syncRuntime.isSyncing = false;
+    renderSidebarSyncChip();
+  }, 650);
+}
+
+function formatSyncTimeShort(ts) {
+  if (!ts) return 'Just now';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 12) return 'Just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function renderSidebarSyncChip() {
+  const chip = dom.sidebarSyncChip;
+  if (!chip) return;
+  const peerCount = getLivePeerCount();
+  const totalTabs = peerCount + 1;
+  const offline = navigator.onLine === false;
+
+  chip.classList.toggle('is-syncing', syncRuntime.isSyncing);
+  chip.classList.toggle('is-live', !offline && peerCount > 0);
+  chip.classList.toggle('is-offline', offline);
+
+  if (dom.sidebarSyncLabel) {
+    if (syncRuntime.isSyncing) dom.sidebarSyncLabel.textContent = 'Syncing tabs…';
+    else if (offline) dom.sidebarSyncLabel.textContent = 'Local · Offline';
+    else if (peerCount > 0) dom.sidebarSyncLabel.textContent = `Live · ${totalTabs} tabs`;
+    else dom.sidebarSyncLabel.textContent = 'Local · Synced';
+  }
+  if (dom.sidebarSyncMeta) {
+    dom.sidebarSyncMeta.textContent = peerCount > 0 ? 'Live' : formatSyncTimeShort(syncRuntime.lastSyncAt);
+  }
+  chip.title = peerCount > 0
+    ? `Synced across ${totalTabs} open browser tabs (${formatSyncTimeShort(syncRuntime.lastSyncAt)}) — Click for sync & backup diff`
+    : `Stored locally (${formatSyncTimeShort(syncRuntime.lastSyncAt)}) — Click for multi-tab sync & backup diff`;
+
+  const modalBackdrop = document.getElementById('syncDiffModalBackdrop');
+  if (modalBackdrop && !modalBackdrop.hidden) {
+    const mDot = document.getElementById('syncModalDot');
+    const mTitle = document.getElementById('syncLiveTitle');
+    const mSub = document.getElementById('syncLiveSub');
+    if (mDot) {
+      mDot.classList.toggle('is-syncing', syncRuntime.isSyncing);
+      mDot.classList.toggle('is-live', !offline && peerCount > 0);
+      mDot.classList.toggle('is-offline', offline);
+    }
+    if (mTitle) {
+      mTitle.textContent = peerCount > 0
+        ? `Live Multi-Tab Sync (${totalTabs} tabs connected)`
+        : 'Local Storage Sync Ready (1 tab open)';
+    }
+    if (mSub) {
+      mSub.textContent = `Last saved ${formatSyncTimeShort(syncRuntime.lastSyncAt)} · Open another tab to watch live updates`;
+    }
+  }
+}
+
+function renderSyncActivityList() {
+  const host = document.getElementById('syncActivityList');
+  if (!host) return;
+  host.replaceChildren(
+    ...syncRuntime.activityLog.map((entry) => {
+      const row = document.createElement('div');
+      row.className = 'sync-activity-item';
+      const lbl = document.createElement('span');
+      lbl.textContent = entry.label;
+      const tm = document.createElement('time');
+      tm.textContent = formatSyncTimeShort(entry.at);
+      row.append(lbl, tm);
+      return row;
+    })
+  );
+}
+
+function applyExternalStateSync(rawJson, originLabel = 'another tab') {
+  if (!rawJson || rawJson === syncRuntime.lastSyncedRaw) return false;
+  try {
+    const parsed = JSON.parse(rawJson);
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.games)) return false;
+    state = normalizeState(parsed);
+    syncRuntime.lastSyncedRaw = rawJson;
+    syncRuntime.lastSyncAt = Date.now();
+    syncTimerInterval();
+    applyAppearance();
+    renderApp();
+    if (!document.getElementById('shelfManagerModalBackdrop')?.hidden) {
+      renderShelfManagerList();
+    }
+    if (!document.getElementById('historyModalBackdrop')?.hidden && ui.historyGameId) {
+      const hGame = state.games.find((g) => g.id === ui.historyGameId);
+      if (hGame) {
+        renderHistoryModal();
+        renderJournalPane(hGame);
+        renderChecklistPane(hGame);
+      }
+    }
+    pulseSyncChip(`Synced update from ${originLabel}`);
+    showToast('Synced changes from another tab');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function pullLatestFromLocalStorage(originLabel = 'another tab') {
+  try {
+    const latestRaw = localStorage.getItem(STORAGE_KEY);
+    if (latestRaw && latestRaw !== syncRuntime.lastSyncedRaw) {
+      return applyExternalStateSync(latestRaw, originLabel);
+    }
+  } catch {
+    // Ignore storage read failure
+  }
+  return false;
+}
+
+function initMultiTabSync() {
+  if ('BroadcastChannel' in window) {
+    try {
+      syncRuntime.channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+      syncRuntime.channel.onmessage = (event) => {
+        const msg = event.data;
+        if (!msg || msg.tabId === TAB_ID) return;
+        syncRuntime.peers.set(msg.tabId, Date.now());
+
+        if (msg.type === 'HELLO') {
+          broadcastTabSyncMessage({ type: 'PONG' });
+          recordSyncLog('Connected another open tab');
+          renderSidebarSyncChip();
+        } else if (msg.type === 'PONG' || msg.type === 'HEARTBEAT') {
+          renderSidebarSyncChip();
+        } else if (msg.type === 'BYE') {
+          syncRuntime.peers.delete(msg.tabId);
+          recordSyncLog('Another tab closed');
+          renderSidebarSyncChip();
+        } else if (msg.type === 'STATE_UPDATED') {
+          if (!pullLatestFromLocalStorage(msg.syncLabel ? `tab (${msg.syncLabel})` : 'another tab')) {
+            renderSidebarSyncChip();
+          }
+        }
+      };
+      broadcastTabSyncMessage({ type: 'HELLO' });
+    } catch {
+      syncRuntime.channel = null;
+    }
+  }
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY && e.newValue) {
+      applyExternalStateSync(e.newValue, 'storage event');
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      broadcastTabSyncMessage({ type: 'HELLO' });
+      pullLatestFromLocalStorage('background tab');
+      renderSidebarSyncChip();
+    }
+  });
+
+  setInterval(() => {
+    if (!document.hidden) broadcastTabSyncMessage({ type: 'HEARTBEAT' });
+    renderSidebarSyncChip();
+  }, 10000);
+
+  window.addEventListener('pagehide', () => {
+    broadcastTabSyncMessage({ type: 'BYE' });
+  });
+
+  renderSidebarSyncChip();
+}
+
+function summarizeGameChanges(cur, inc) {
+  const fields = [];
+  if (cur.status !== inc.status) fields.push(`Status: ${cur.status} → ${inc.status}`);
+  if (Number(cur.progress || 0) !== Number(inc.progress || 0)) fields.push(`Progress: ${cur.progress}% → ${inc.progress}%`);
+  if (Number(cur.hours || 0) !== Number(inc.hours || 0)) fields.push(`Hours: ${formatHoursLabel(cur.hours)} → ${formatHoursLabel(inc.hours)}`);
+  if ((cur.priority || 'Normal') !== (inc.priority || 'Normal')) fields.push(`Priority: ${cur.priority || 'Normal'} → ${inc.priority || 'Normal'}`);
+  if (Number(cur.rating || 0) !== Number(inc.rating || 0)) fields.push(`Rating: ${cur.rating || 0}★ → ${inc.rating || 0}★`);
+  if (cur.platform !== inc.platform) fields.push(`Platform: ${cur.platform} → ${inc.platform}`);
+  if ((cur.notes || '') !== (inc.notes || '')) fields.push('Notes edited');
+
+  const curTags = (cur.tags || []).join('|');
+  const incTags = (inc.tags || []).join('|');
+  if (curTags !== incTags) fields.push(`Tags (${(cur.tags || []).length} → ${(inc.tags || []).length})`);
+
+  const curShelves = (cur.shelfIds || []).join('|');
+  const incShelves = (inc.shelfIds || []).join('|');
+  if (curShelves !== incShelves) fields.push(`Shelves updated`);
+
+  const curSes = (cur.sessions || []).length;
+  const incSes = (inc.sessions || []).length;
+  if (curSes !== incSes) fields.push(`Sessions: ${curSes} → ${incSes}`);
+
+  const curJrn = (cur.journal || []).length;
+  const incJrn = (inc.journal || []).length;
+  if (curJrn !== incJrn) fields.push(`Journal: ${curJrn} → ${incJrn}`);
+
+  const curChk = (cur.checklist || []).length;
+  const incChk = (inc.checklist || []).length;
+  if (curChk !== incChk) fields.push(`Goals: ${curChk} → ${incChk}`);
+
+  return fields;
+}
+
+function loadIncomingIntoDiffWizard(rawObj, sourceLabel) {
+  const statusEl = document.getElementById('diffFileStatus');
+  if (!rawObj || typeof rawObj !== 'object' || !Array.isArray(rawObj.games)) {
+    ui.diffWizard = null;
+    if (statusEl) statusEl.textContent = 'Invalid JSON snapshot. Expected an FM Glass backup object with a games list.';
+    renderSyncDiffResults();
+    return;
+  }
+
+  const incomingState = normalizeState(rawObj);
+  const currentById = new Map(state.games.map((g) => [g.id, g]));
+  const currentByKey = new Map(state.games.map((g) => [`${g.title.toLowerCase()}::${g.platform}`, g]));
+  const matchedCurrentIds = new Set();
+
+  const added = [];
+  const updated = [];
+  const unchanged = [];
+
+  incomingState.games.forEach((inc) => {
+    let cur = currentById.get(inc.id);
+    if (!cur) cur = currentByKey.get(`${inc.title.toLowerCase()}::${inc.platform}`);
+    if (!cur) {
+      added.push({
+        key: inc.id,
+        kind: 'added',
+        incoming: inc,
+        fields: ['New game', inc.platform, inc.status, formatHoursLabel(inc.hours)]
+      });
+      return;
+    }
+
+    matchedCurrentIds.add(cur.id);
+    const fields = summarizeGameChanges(cur, inc);
+    if (fields.length > 0) {
+      updated.push({
+        key: cur.id,
+        kind: 'updated',
+        current: cur,
+        incoming: inc,
+        fields
+      });
+    } else {
+      unchanged.push(cur);
+    }
+  });
+
+  const removed = state.games
+    .filter((g) => !matchedCurrentIds.has(g.id))
+    .map((g) => ({ key: g.id, kind: 'removed', current: g }));
+
+  const currentShelfIds = new Set(getShelves().map((s) => s.id));
+  const newShelves = (incomingState.preferences?.shelves || []).filter((s) => !currentShelfIds.has(s.id));
+
+  const selectedIds = new Set([...added.map((a) => a.key), ...updated.map((u) => u.key)]);
+  ui.diffWizard = {
+    sourceLabel: sourceLabel || 'Backup JSON',
+    incomingState,
+    selectedIds,
+    diff: { added, updated, unchanged, removed, newShelves }
+  };
+
+  if (statusEl) {
+    statusEl.textContent = `Comparing against: ${ui.diffWizard.sourceLabel}`;
+  }
+  renderSyncDiffResults();
+}
+
+function renderSyncDiffResults() {
+  const section = document.getElementById('diffResultsSection');
+  const pillsHost = document.getElementById('diffSummaryPills');
+  const listHost = document.getElementById('diffList');
+  const mergeBtn = document.getElementById('diffApplyMergeBtn');
+  const replaceBtn = document.getElementById('diffReplaceAllBtn');
+  if (!section || !pillsHost || !listHost || !mergeBtn || !replaceBtn) return;
+
+  const wiz = ui.diffWizard;
+  if (!wiz) {
+    section.hidden = true;
+    mergeBtn.disabled = true;
+    mergeBtn.textContent = 'Merge Selected';
+    replaceBtn.disabled = true;
+    return;
+  }
+
+  section.hidden = false;
+  const { added, updated, unchanged, removed, newShelves } = wiz.diff;
+
+  const summarySpecs = [
+    { label: `+${added.length} Added`, tone: 'added' },
+    { label: `~${updated.length} Updated`, tone: 'updated' },
+    { label: `${unchanged.length} Identical`, tone: 'same' },
+    { label: `${removed.length} Local Only`, tone: 'removed' }
+  ];
+  if (newShelves.length > 0) {
+    summarySpecs.push({ label: `+${newShelves.length} Shelves`, tone: 'updated' });
+  }
+
+  pillsHost.replaceChildren(
+    ...summarySpecs.map((sp) => {
+      const span = document.createElement('span');
+      span.className = `diff-summary-pill is-${sp.tone}`;
+      span.textContent = sp.label;
+      return span;
+    })
+  );
+
+  const actionable = [...added, ...updated];
+  const nodes = [];
+
+  if (actionable.length === 0 && removed.length === 0 && newShelves.length === 0) {
+    const identicalMsg = document.createElement('p');
+    identicalMsg.className = 'history-empty';
+    identicalMsg.textContent = 'This backup matches your current local library — zero differences found.';
+    nodes.push(identicalMsg);
+  } else {
+    actionable.forEach((item) => {
+      const game = item.incoming;
+      const row = document.createElement('label');
+      row.className = `diff-row is-${item.kind}`;
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = wiz.selectedIds.has(item.key);
+      cb.addEventListener('change', () => {
+        if (cb.checked) wiz.selectedIds.add(item.key);
+        else wiz.selectedIds.delete(item.key);
+        updateDiffActionButtons();
+      });
+
+      const body = document.createElement('div');
+      body.className = 'diff-row-body';
+
+      const head = document.createElement('div');
+      head.className = 'diff-row-head';
+      const title = document.createElement('strong');
+      title.textContent = game.title;
+      const badge = document.createElement('span');
+      badge.className = `csv-action-badge is-${item.kind === 'added' ? 'import' : 'update'}`;
+      badge.textContent = item.kind === 'added' ? 'New Game' : 'Updated';
+      head.append(title, badge);
+
+      const chips = document.createElement('div');
+      chips.className = 'diff-field-chips';
+      item.fields.forEach((f) => {
+        const chip = document.createElement('span');
+        chip.className = 'diff-field-chip';
+        chip.textContent = f;
+        chips.append(chip);
+      });
+
+      body.append(head, chips);
+      row.append(cb, body);
+      nodes.push(row);
+    });
+
+    removed.forEach((item) => {
+      const row = document.createElement('div');
+      row.className = 'diff-row is-removed';
+      const body = document.createElement('div');
+      body.className = 'diff-row-body';
+      const head = document.createElement('div');
+      head.className = 'diff-row-head';
+      const title = document.createElement('strong');
+      title.textContent = item.current.title;
+      const badge = document.createElement('span');
+      badge.className = 'csv-action-badge is-skip';
+      badge.textContent = 'Only in Current Library';
+      head.append(title, badge);
+      const sub = document.createElement('span');
+      sub.className = 'helper-text';
+      sub.textContent = `${item.current.platform} · ${item.current.status} · Kept automatically during merge`;
+      body.append(head, sub);
+      row.append(body);
+      nodes.push(row);
+    });
+  }
+
+  listHost.replaceChildren(...nodes);
+  replaceBtn.disabled = false;
+  updateDiffActionButtons();
+}
+
+function updateDiffActionButtons() {
+  const mergeBtn = document.getElementById('diffApplyMergeBtn');
+  if (!mergeBtn) return;
+  const wiz = ui.diffWizard;
+  const count = wiz ? wiz.selectedIds.size : 0;
+  mergeBtn.disabled = count === 0;
+  mergeBtn.textContent = count > 0 ? `Merge ${count} ${count === 1 ? 'Change' : 'Changes'}` : 'Merge Selected';
+}
+
+function mergeArrayById(baseList, incomingList) {
+  const map = new Map();
+  (Array.isArray(baseList) ? baseList : []).forEach((it) => {
+    if (it && it.id) map.set(it.id, it);
+  });
+  (Array.isArray(incomingList) ? incomingList : []).forEach((it) => {
+    if (it && it.id && !map.has(it.id)) map.set(it.id, it);
+  });
+  return [...map.values()];
+}
+
+function applySelectedBackupMerge() {
+  const wiz = ui.diffWizard;
+  if (!wiz || wiz.selectedIds.size === 0) return;
+  const { added, updated, newShelves } = wiz.diff;
+  const selectedAdds = added.filter((a) => wiz.selectedIds.has(a.key));
+  const selectedUpdates = updated.filter((u) => wiz.selectedIds.has(u.key));
+  if (selectedAdds.length + selectedUpdates.length === 0) return;
+
+  pushUndoSnapshot(`Merge backup (${selectedAdds.length + selectedUpdates.length} changes)`);
+
+  if (newShelves.length > 0) {
+    const existingIds = new Set(getShelves().map((s) => s.id));
+    const toAddShelves = newShelves.filter((s) => !existingIds.has(s.id));
+    state.preferences.shelves = [...getShelves(), ...toAddShelves];
+  }
+
+  selectedAdds.forEach((item) => {
+    state.games.unshift(cloneJsonSafe(item.incoming));
+  });
+
+  selectedUpdates.forEach((item) => {
+    const cur = state.games.find((g) => g.id === item.key);
+    const inc = item.incoming;
+    if (!cur) return;
+    cur.platform = inc.platform;
+    cur.status = inc.status;
+    cur.priority = inc.priority;
+    cur.genre = inc.genre;
+    cur.progress = inc.progress;
+    cur.hours = inc.hours;
+    cur.rating = inc.rating;
+    cur.notes = inc.notes;
+    cur.tags = normalizeTagsList([...(cur.tags || []), ...(inc.tags || [])]);
+    cur.shelfIds = [...new Set([...(cur.shelfIds || []), ...(inc.shelfIds || [])])];
+    cur.sessions = mergeArrayById(cur.sessions, inc.sessions);
+    cur.journal = mergeArrayById(cur.journal, inc.journal);
+    cur.checklist = mergeArrayById(cur.checklist, inc.checklist);
+    cur.completedAt = inc.status === 'Completed' ? (cur.completedAt || inc.completedAt || Date.now()) : 0;
+    cur.updatedAt = Date.now();
+  });
+
+  saveState({ syncLabel: 'Backup diff merged' });
+  closeModal('syncDiffModalBackdrop');
+  ui.diffWizard = null;
+  renderApp();
+  showUndoToast(`Merged ${selectedAdds.length} new, ${selectedUpdates.length} updated`);
+}
+
+function applyFullBackupReplace() {
+  const wiz = ui.diffWizard;
+  if (!wiz) return;
+  pushUndoSnapshot(`Replace from ${wiz.sourceLabel}`);
+  state = normalizeState(cloneJsonSafe(wiz.incomingState));
+  syncTimerInterval();
+  applyAppearance();
+  saveState({ silentAchievements: true, syncLabel: 'Backup restored' });
+  closeModal('syncDiffModalBackdrop');
+  ui.diffWizard = null;
+  renderApp();
+  showUndoToast(`Restored ${state.games.length} games from backup`);
+}
+
+function buildSampleDiffSnapshot() {
+  const sample = cloneJsonSafe(state);
+  if (sample.games.length > 0) {
+    sample.games[0].hours = Math.round((Number(sample.games[0].hours || 0) + 3.5) * 10) / 10;
+    sample.games[0].progress = Math.min(100, (Number(sample.games[0].progress) || 0) + 12);
+    sample.games[0].tags = normalizeTagsList([...(sample.games[0].tags || []), 'Weekend Run']);
+    sample.games[0].notes = `${sample.games[0].notes ? `${sample.games[0].notes} · ` : ''}Updated on secondary device`;
+  }
+  sample.games.unshift({
+    id: 'game-sample-diff-silksong',
+    title: 'Hollow Knight: Silksong',
+    platform: 'PC',
+    genre: 'Metroidvania',
+    status: 'Backlog',
+    priority: 'High',
+    progress: 0,
+    hours: 0,
+    rating: 5,
+    coverId: 'cover-emerald',
+    customCoverDataUrl: '',
+    notes: 'Synced from desktop backup snapshot.',
+    tags: ['Indie', 'Soulslike'],
+    shelfIds: ['sh-platinum'],
+    sessions: [],
+    checklist: [],
+    journal: [],
+    completedAt: 0,
+    updatedAt: Date.now()
+  });
+  return sample;
+}
+
+function openSyncDiffModal() {
+  ui.diffWizard = null;
+  const pasteEl = document.getElementById('diffPasteInput');
+  const statusEl = document.getElementById('diffFileStatus');
+  if (pasteEl) pasteEl.value = '';
+  if (statusEl) statusEl.textContent = 'Pick a backup JSON file, compare session changes, or load a sample diff.';
+  renderSyncDiffResults();
+  openModal('syncDiffModalBackdrop');
+  renderSidebarSyncChip();
+  renderSyncActivityList();
+}
+
 // ---------- Event Wiring ----------
 
 function wireEvents() {
   dom.sidebarBadgesBtn.addEventListener('click', jumpToAchievements);
+  if (dom.sidebarSyncChip) dom.sidebarSyncChip.addEventListener('click', openSyncDiffModal);
   if (dom.sidebarGoalsBtn) dom.sidebarGoalsBtn.addEventListener('click', jumpToMonthlyGoals);
   dom.achievementToast.addEventListener('click', jumpToAchievements);
   if (dom.commandPaletteBtn) dom.commandPaletteBtn.addEventListener('click', openCommandPalette);
@@ -6964,6 +7584,13 @@ function wireEvents() {
     openCsvBtn.addEventListener('click', () => {
       closeModal('profileModalBackdrop');
       openCsvImportModal();
+    });
+  }
+  const openDiffBtn = document.getElementById('openSyncDiffBtn');
+  if (openDiffBtn) {
+    openDiffBtn.addEventListener('click', () => {
+      closeModal('profileModalBackdrop');
+      openSyncDiffModal();
     });
   }
   document.querySelectorAll('[data-tab]').forEach((btn) => {
@@ -7409,6 +8036,128 @@ function wireEvents() {
     csvConfirmBtn.addEventListener('click', commitCsvImport);
   }
 
+  // Local Sync & Backup Diff Modal events
+  const syncPingBtn = document.getElementById('syncPingTabsBtn');
+  if (syncPingBtn) {
+    syncPingBtn.addEventListener('click', () => {
+      broadcastTabSyncMessage({ type: 'HELLO' });
+      const pulled = pullLatestFromLocalStorage('manual refresh');
+      pulseSyncChip(pulled ? 'Synced newer data from storage' : 'Checked all open tabs');
+      showToast(pulled ? 'Pulled latest state from another tab' : `${getLivePeerCount() + 1} tab(s) synchronized locally`);
+    });
+  }
+
+  const syncCopyBtn = document.getElementById('syncCopySnapshotBtn');
+  if (syncCopyBtn) {
+    syncCopyBtn.addEventListener('click', async () => {
+      const jsonText = JSON.stringify(state, null, 2);
+      try {
+        await navigator.clipboard.writeText(jsonText);
+        showToast('Copied current state JSON to clipboard');
+      } catch {
+        const pasteBox = document.getElementById('diffPasteInput');
+        if (pasteBox) {
+          pasteBox.value = jsonText;
+          const details = pasteBox.closest('details');
+          if (details) details.open = true;
+        }
+        showToast('Placed state JSON into text box');
+      }
+    });
+  }
+
+  const diffFileInput = document.getElementById('diffFileInput');
+  if (diffFileInput) {
+    diffFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        loadIncomingIntoDiffWizard(parsed, file.name);
+      } catch {
+        showToast('Could not parse JSON backup file');
+      }
+    });
+  }
+
+  const diffCompareSessionBtn = document.getElementById('diffCompareSessionBtn');
+  if (diffCompareSessionBtn) {
+    diffCompareSessionBtn.addEventListener('click', () => {
+      loadIncomingIntoDiffWizard(sessionStartSnapshot, 'Session Start Snapshot');
+    });
+  }
+
+  const diffCompareCheckpointBtn = document.getElementById('diffCompareCheckpointBtn');
+  if (diffCompareCheckpointBtn) {
+    diffCompareCheckpointBtn.addEventListener('click', () => {
+      try {
+        const raw = localStorage.getItem(CHECKPOINT_STORAGE_KEY);
+        if (!raw) {
+          showToast('No saved checkpoint yet — click Save Checkpoint first');
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        loadIncomingIntoDiffWizard(parsed.state || parsed, `Checkpoint (${formatSessionDate(parsed.savedAt)})`);
+      } catch {
+        showToast('Could not read saved checkpoint');
+      }
+    });
+  }
+
+  const diffLoadSampleBtn = document.getElementById('diffLoadSampleBtn');
+  if (diffLoadSampleBtn) {
+    diffLoadSampleBtn.addEventListener('click', () => {
+      loadIncomingIntoDiffWizard(buildSampleDiffSnapshot(), 'Sample Multi-Device Backup');
+    });
+  }
+
+  const diffSaveCheckpointBtn = document.getElementById('diffSaveCheckpointBtn');
+  if (diffSaveCheckpointBtn) {
+    diffSaveCheckpointBtn.addEventListener('click', () => saveLocalCheckpoint(false));
+  }
+
+  const diffParsePasteBtn = document.getElementById('diffParsePasteBtn');
+  if (diffParsePasteBtn) {
+    diffParsePasteBtn.addEventListener('click', () => {
+      const txt = document.getElementById('diffPasteInput')?.value || '';
+      try {
+        loadIncomingIntoDiffWizard(JSON.parse(txt), 'Pasted JSON Snapshot');
+      } catch {
+        showToast('Invalid JSON pasted. Please check formatting.');
+      }
+    });
+  }
+
+  const diffSelectAllBtn = document.getElementById('diffSelectAllBtn');
+  if (diffSelectAllBtn) {
+    diffSelectAllBtn.addEventListener('click', () => {
+      if (!ui.diffWizard) return;
+      const { added, updated } = ui.diffWizard.diff;
+      ui.diffWizard.selectedIds = new Set([...added.map((a) => a.key), ...updated.map((u) => u.key)]);
+      renderSyncDiffResults();
+    });
+  }
+
+  const diffSelectNoneBtn = document.getElementById('diffSelectNoneBtn');
+  if (diffSelectNoneBtn) {
+    diffSelectNoneBtn.addEventListener('click', () => {
+      if (!ui.diffWizard) return;
+      ui.diffWizard.selectedIds.clear();
+      renderSyncDiffResults();
+    });
+  }
+
+  const diffApplyMergeBtn = document.getElementById('diffApplyMergeBtn');
+  if (diffApplyMergeBtn) {
+    diffApplyMergeBtn.addEventListener('click', applySelectedBackupMerge);
+  }
+
+  const diffReplaceAllBtn = document.getElementById('diffReplaceAllBtn');
+  if (diffReplaceAllBtn) {
+    diffReplaceAllBtn.addEventListener('click', applyFullBackupReplace);
+  }
+
   // Global keyboard handler (Cmd/Ctrl+K + Cmd/Ctrl+Z + Escape + customizable shortcuts + recording)
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k' && !ui.recordingShortcutId) {
@@ -7852,4 +8601,5 @@ applyAppearance();
 wireEvents();
 syncTimerInterval();
 initPwaAndConnectivity();
+initMultiTabSync();
 renderApp();
