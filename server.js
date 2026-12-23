@@ -147,6 +147,9 @@ async function fetchJsonSafe(url) {
     headers: { Accept: 'application/json', 'User-Agent': 'FMGlassTracker/1.0' },
     signal: AbortSignal.timeout(9000)
   });
+  if (res.status === 403) {
+    throw new Error('Steam Web API returned 403 Forbidden. Please check that your Steam Web API key is valid.');
+  }
   if (!res.ok) {
     throw new Error(`Steam Web API returned HTTP ${res.status}.`);
   }
@@ -219,7 +222,15 @@ app.post('/api/steam/library', async (req, res) => {
     return res.status(400).json({ ok: false, error: err.message });
   }
 
-  const apiKey = getServerSteamApiKey();
+  const userApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey.trim() : '';
+  if (userApiKey && !/^[a-zA-Z0-9]{24,64}$/.test(userApiKey)) {
+    return res.status(200).json({
+      ok: false,
+      error: 'Invalid Steam Web API key format. Steam keys are 32 hexadecimal characters.'
+    });
+  }
+
+  const apiKey = userApiKey || getServerSteamApiKey();
 
   try {
     if (apiKey) {
@@ -304,10 +315,10 @@ app.post('/api/steam/library', async (req, res) => {
       code: 'STEAM_API_KEY_REQUIRED',
       profile,
       steamWebApiEndpointHint: `https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/?key=YOUR_KEY&steamid=${profile.steamId}&include_appinfo=true&include_played_free_games=true`,
-      error: `Found "${profile.personaName}" (${profile.steamId}), but Steam requires a server STEAM_API_KEY in .env to fetch owned games via Web API. You can also paste GetOwnedGames JSON or test with the Sample Steam Library.`
+      error: `Found "${profile.personaName}" (${profile.steamId}). Enter your personal Steam Web API key above to fetch owned games, or test with the Sample Steam Library.`
     });
   } catch (err) {
-    return res.status(502).json({
+    return res.status(200).json({
       ok: false,
       error: err?.message || 'Unable to reach Steam Web API right now.'
     });

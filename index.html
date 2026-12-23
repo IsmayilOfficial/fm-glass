@@ -1150,8 +1150,32 @@
           <button type="button" class="btn btn-secondary btn-sm" id="steamLoadSampleBtn">Sample Steam Library</button>
         </form>
 
+        <div class="steam-key-card">
+          <div class="steam-key-header">
+            <label for="steamApiKeyInput" class="steam-key-title">
+              <span>Your Steam Web API Key</span>
+              <span class="steam-key-badge">Personal</span>
+            </label>
+            <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener noreferrer" class="link-btn-inline steam-key-link" title="Register or view your Steam Web API Key">Get Free Key ↗</a>
+          </div>
+          <div class="steam-key-input-row">
+            <input
+              type="password"
+              id="steamApiKeyInput"
+              maxlength="64"
+              placeholder="Paste your 32-character Steam Web API Key"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Your Steam Web API key"
+            />
+            <button type="button" class="btn btn-secondary btn-sm" id="steamToggleKeyMaskBtn" title="Show or hide key">Show</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="steamClearKeyBtn" title="Clear key from local storage">Clear</button>
+          </div>
+          <p class="helper-text steam-key-helper">Stored privately in your browser local storage so only you use your personal key.</p>
+        </div>
+
         <div class="steam-fetch-status" id="steamFetchStatus" role="status" aria-live="polite">
-          Enter a public SteamID64 or vanity handle, or test with the sample Steam library.
+          Enter your public Steam profile and your Steam Web API key, or test with the sample Steam library.
         </div>
 
         <details class="csv-paste-details" id="steamPasteDetails">

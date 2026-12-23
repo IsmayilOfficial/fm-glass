@@ -7872,6 +7872,88 @@ body.has-bulk-bar .toast-region {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.steam-key-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+}
+
+.steam-key-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.steam-key-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.77rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.steam-key-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-strong);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.steam-key-link {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.steam-key-link:hover {
+  text-decoration: underline;
+}
+
+.steam-key-input-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.steam-key-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-input);
+  color: var(--ink-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+}
+
+.steam-key-input-row input:focus {
+  outline: none;
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.steam-key-helper {
+  font-size: 0.69rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
 .steam-fetch-status {
   padding: 8px 12px;
   border-radius: 10px;

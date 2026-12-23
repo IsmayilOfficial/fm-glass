@@ -382,6 +382,7 @@ function createDefaultState() {
         enabled: false,
         mode: 'changes-10'
       },
+      steamApiKey: '',
       lastBackupAt: 0,
       backupReminderDismissedAt: 0,
       changesSinceBackup: 0
@@ -879,6 +880,7 @@ function normalizeState(raw) {
           ? raw.preferences.autoBackup.mode
           : 'changes-10'
       },
+      steamApiKey: typeof raw?.preferences?.steamApiKey === 'string' ? raw.preferences.steamApiKey.slice(0, 64) : '',
       lastBackupAt: Number(raw?.preferences?.lastBackupAt) || 0,
       backupReminderDismissedAt: Number(raw?.preferences?.backupReminderDismissedAt) || 0,
       changesSinceBackup: Math.max(0, Number(raw?.preferences?.changesSinceBackup) || 0)
@@ -10049,6 +10051,13 @@ async function fetchSteamLibraryFromApi(identifierRaw) {
     return;
   }
 
+  const apiKeyInput = document.getElementById('steamApiKeyInput');
+  const userApiKey = (apiKeyInput?.value || state.preferences?.steamApiKey || '').trim();
+  if (userApiKey !== (state.preferences?.steamApiKey || '')) {
+    state.preferences.steamApiKey = userApiKey;
+    saveState({ trackChange: false });
+  }
+
   const fetchBtn = document.getElementById('steamFetchBtn');
   if (fetchBtn) {
     fetchBtn.disabled = true;
@@ -10060,7 +10069,7 @@ async function fetchSteamLibraryFromApi(identifierRaw) {
     const response = await fetch('./api/steam/library', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier })
+      body: JSON.stringify({ identifier, apiKey: userApiKey })
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data?.ok) {
@@ -10220,6 +10229,8 @@ function commitSteamImport() {
 function openSteamImportModal() {
   ui.steamWizard = null;
   const idInput = document.getElementById('steamIdInput');
+  const apiKeyInput = document.getElementById('steamApiKeyInput');
+  const toggleKeyBtn = document.getElementById('steamToggleKeyMaskBtn');
   const pasteDetails = document.getElementById('steamPasteDetails');
   const pasteBox = document.getElementById('steamJsonPasteInput');
   const filterInput = document.getElementById('steamFilterInput');
@@ -10232,6 +10243,11 @@ function openSteamImportModal() {
   const highHoursToggle = document.getElementById('steamHighHoursCompletedToggle');
 
   if (idInput) idInput.value = '';
+  if (apiKeyInput) {
+    apiKeyInput.value = state.preferences?.steamApiKey || '';
+    apiKeyInput.type = 'password';
+  }
+  if (toggleKeyBtn) toggleKeyBtn.textContent = 'Show';
   if (pasteDetails) pasteDetails.open = false;
   if (pasteBox) pasteBox.value = '';
   if (filterInput) filterInput.value = '';
@@ -10243,7 +10259,11 @@ function openSteamImportModal() {
   if (recentToggle) recentToggle.checked = true;
   if (highHoursToggle) highHoursToggle.checked = false;
 
-  setSteamFetchStatus('Enter a public SteamID64 or vanity handle, or test with the sample Steam library.');
+  setSteamFetchStatus(
+    apiKeyInput?.value
+      ? 'Steam Web API key loaded from local storage. Enter your SteamID64 or handle to fetch.'
+      : 'Enter your SteamID64 or vanity handle and paste your Steam Web API Key.'
+  );
   renderSteamWizard();
   openModal('steamImportModalBackdrop');
   setTimeout(() => idInput?.focus(), 20);
@@ -11517,13 +11537,34 @@ function wireEvents() {
     csvConfirmBtn.addEventListener('click', commitCsvImport);
   }
 
-  // Steam Library Import Wizard handlers
   const steamLookupForm = document.getElementById('steamLookupForm');
   if (steamLookupForm) {
     steamLookupForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const inputEl = document.getElementById('steamIdInput');
       fetchSteamLibraryFromApi(inputEl?.value || '');
+    });
+  }
+
+  const steamToggleKeyMaskBtn = document.getElementById('steamToggleKeyMaskBtn');
+  if (steamToggleKeyMaskBtn) {
+    steamToggleKeyMaskBtn.addEventListener('click', () => {
+      const keyInput = document.getElementById('steamApiKeyInput');
+      if (!keyInput) return;
+      const isPassword = keyInput.type === 'password';
+      keyInput.type = isPassword ? 'text' : 'password';
+      steamToggleKeyMaskBtn.textContent = isPassword ? 'Hide' : 'Show';
+    });
+  }
+
+  const steamClearKeyBtn = document.getElementById('steamClearKeyBtn');
+  if (steamClearKeyBtn) {
+    steamClearKeyBtn.addEventListener('click', () => {
+      const keyInput = document.getElementById('steamApiKeyInput');
+      if (keyInput) keyInput.value = '';
+      state.preferences.steamApiKey = '';
+      saveState({ trackChange: false });
+      showToast('Steam API key removed from local storage');
     });
   }
 
