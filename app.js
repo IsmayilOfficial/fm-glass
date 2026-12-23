@@ -2210,6 +2210,9 @@ function renderStatsView() {
   chartPanel.append(cHead, chartWrap);
   wrap.append(chartPanel);
 
+  // 3-Month Weekly Playtime Heatmap (GitHub-style)
+  wrap.append(buildPlaytimeHeatmapPanel(sessions));
+
   // D3 Platform Hours Breakdown (Donut + Horizontal Bar)
   wrap.append(buildPlatformD3Panel());
 
@@ -2341,6 +2344,373 @@ const PLATFORM_COLOR_VARS = {
 
 function hideD3Tooltip() {
   if (dom.d3Tooltip) dom.d3Tooltip.hidden = true;
+}
+
+function getHeatmapLevel(hours) {
+  if (!hours || hours <= 0) return 0;
+  if (hours < 1) return 1;
+  if (hours < 2) return 2;
+  if (hours < 3.5) return 3;
+  return 4;
+}
+
+function showHeatmapTooltip(event, cell) {
+  if (!dom.d3Tooltip || !cell) return;
+  const titleEl = document.createElement('strong');
+  titleEl.className = 'd3-tooltip-title';
+  const swatch = document.createElement('span');
+  swatch.className = `d3-tooltip-swatch heatmap-swatch--${cell.level}`;
+  const dateLabel = cell.date.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
+  });
+  titleEl.append(swatch, document.createTextNode(dateLabel));
+
+  const lines = [];
+  if (cell.hours > 0) {
+    lines.push(`${formatHoursLabel(cell.hours)} played · ${cell.sessionCount} ${cell.sessionCount === 1 ? 'session' : 'sessions'}`);
+    const gameList = cell.games.slice(0, 3);
+    gameList.forEach((g) => lines.push(g));
+    if (cell.games.length > 3) {
+      lines.push(`+${cell.games.length - 3} more`);
+    }
+  } else {
+    lines.push('No playtime logged');
+  }
+
+  const list = document.createElement('div');
+  list.className = 'd3-tooltip-lines';
+  lines.forEach((txt) => {
+    const row = document.createElement('span');
+    row.textContent = txt;
+    list.append(row);
+  });
+
+  dom.d3Tooltip.replaceChildren(titleEl, list);
+  dom.d3Tooltip.hidden = false;
+
+  const pad = 12;
+  const rect = dom.d3Tooltip.getBoundingClientRect();
+  let anchorX = event?.clientX;
+  let anchorY = event?.clientY;
+  if (anchorX === undefined || anchorY === undefined || (anchorX === 0 && anchorY === 0)) {
+    const targetRect = event?.currentTarget?.getBoundingClientRect?.();
+    if (targetRect) {
+      anchorX = targetRect.left + targetRect.width / 2;
+      anchorY = targetRect.top;
+    } else {
+      anchorX = window.innerWidth / 2;
+      anchorY = window.innerHeight / 2;
+    }
+  }
+  let x = anchorX + pad;
+  let y = anchorY - rect.height - 10;
+  if (x + rect.width > window.innerWidth - 12) x = window.innerWidth - rect.width - 12;
+  if (x < 12) x = 12;
+  if (y < 12) y = anchorY + pad + 14;
+  dom.d3Tooltip.style.left = `${x}px`;
+  dom.d3Tooltip.style.top = `${y}px`;
+}
+
+function buildPlaytimeHeatmapPanel(sessions) {
+  const WEEKS = 13;
+  const dailyMap = new Map();
+  sessions.forEach((s) => {
+    const key = getDayKey(s.createdAt);
+    const entry = dailyMap.get(key) || { hours: 0, count: 0, games: [] };
+    entry.hours = Math.round((entry.hours + Number(s.hours || 0)) * 10) / 10;
+    entry.count += 1;
+    if (s.gameTitle && !entry.games.includes(s.gameTitle)) {
+      entry.games.push(s.gameTitle);
+    }
+    dailyMap.set(key, entry);
+  });
+
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const todayKey = getDayKey(today.getTime());
+
+  // Align grid so columns run Sunday (row 0) through Saturday (row 6) ending on today's week
+  const startDate = new Date(today);
+  startDate.setDate(today.getDate() - today.getDay() - (WEEKS - 1) * 7);
+
+  const weeks = [];
+  let totalHours90 = 0;
+  let activeDays90 = 0;
+  let bestWeekHours = 0;
+  let bestWeekLabel = '—';
+  let mostRecentActive = null;
+
+  for (let w = 0; w < WEEKS; w += 1) {
+    const col = [];
+    let weekHours = 0;
+    const weekStart = new Date(startDate);
+    weekStart.setDate(startDate.getDate() + w * 7);
+
+    for (let d = 0; d < 7; d += 1) {
+      const date = new Date(weekStart);
+      date.setDate(weekStart.getDate() + d);
+      const key = getDayKey(date.getTime());
+      const isFuture = date > today;
+      const entry = dailyMap.get(key);
+      const hours = !isFuture && entry ? entry.hours : 0;
+      const cell = {
+        key,
+        date,
+        hours,
+        sessionCount: !isFuture && entry ? entry.count : 0,
+        games: !isFuture && entry ? entry.games : [],
+        level: isFuture ? -1 : getHeatmapLevel(hours),
+        isToday: key === todayKey,
+        isFuture
+      };
+      if (!isFuture && hours > 0) {
+        totalHours90 = Math.round((totalHours90 + hours) * 10) / 10;
+        activeDays90 += 1;
+        weekHours = Math.round((weekHours + hours) * 10) / 10;
+        mostRecentActive = cell;
+      }
+      col.push(cell);
+    }
+
+    if (weekHours > bestWeekHours) {
+      bestWeekHours = weekHours;
+      bestWeekLabel = weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+    weeks.push({ start: weekStart, days: col, totalHours: weekHours });
+  }
+
+  const avgActive = activeDays90 > 0 ? Math.round((totalHours90 / activeDays90) * 10) / 10 : 0;
+  const totalDaysSpan = weeks.reduce(
+    (sum, wk) => sum + wk.days.filter((c) => !c.isFuture).length,
+    0
+  );
+  const consistencyPct = totalDaysSpan > 0 ? Math.round((activeDays90 / totalDaysSpan) * 100) : 0;
+
+  const panel = document.createElement('section');
+  panel.className = 'stats-panel heatmap-panel';
+  panel.id = 'playtimeHeatmapPanel';
+
+  const head = document.createElement('div');
+  head.className = 'stats-panel-head';
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'achievements-title-wrap';
+  const title = document.createElement('h2');
+  title.textContent = '3-Month Consistency Heatmap';
+  const meta = document.createElement('span');
+  meta.className = 'stats-panel-meta';
+  meta.textContent = `${formatHoursLabel(totalHours90)} logged across ${activeDays90} ${activeDays90 === 1 ? 'active day' : 'active days'} · Last ${WEEKS} weeks`;
+  titleWrap.append(title, meta);
+  head.append(titleWrap);
+
+  const layout = document.createElement('div');
+  layout.className = 'heatmap-layout';
+
+  // Left: scrollable GitHub-style calendar grid + legend
+  const gridCol = document.createElement('div');
+  gridCol.className = 'heatmap-grid-col';
+
+  const scrollWrap = document.createElement('div');
+  scrollWrap.className = 'heatmap-scroll';
+
+  const gridTable = document.createElement('div');
+  gridTable.className = 'heatmap-calendar';
+  gridTable.setAttribute('role', 'grid');
+  gridTable.setAttribute('aria-label', 'Daily playtime heatmap over the last 3 months');
+
+  // Month label row
+  const monthRow = document.createElement('div');
+  monthRow.className = 'heatmap-month-row';
+  const monthSpacer = document.createElement('span');
+  monthSpacer.className = 'heatmap-day-spacer';
+  monthRow.append(monthSpacer);
+
+  const monthLabelsHost = document.createElement('div');
+  monthLabelsHost.className = 'heatmap-months';
+  monthLabelsHost.style.gridTemplateColumns = `repeat(${WEEKS}, 1fr)`;
+  let lastMonthIdx = -1;
+  let lastLabelCol = -3;
+  weeks.forEach((wk, idx) => {
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'heatmap-month-label';
+    // Use the month of the first day in this week (or mid-week if starting near end of month)
+    const firstOfMonthCell = wk.days.find((c) => !c.isFuture && c.date.getDate() <= 7);
+    const refDay = firstOfMonthCell ? firstOfMonthCell.date : wk.start;
+    const mIdx = refDay.getMonth();
+    if (mIdx !== lastMonthIdx && idx - lastLabelCol >= 2) {
+      labelSpan.textContent = refDay.toLocaleDateString(undefined, { month: 'short' });
+      lastMonthIdx = mIdx;
+      lastLabelCol = idx;
+    }
+    monthLabelsHost.append(labelSpan);
+  });
+  monthRow.append(monthLabelsHost);
+
+  // Body: weekday labels + 13 week columns
+  const bodyRow = document.createElement('div');
+  bodyRow.className = 'heatmap-body-row';
+
+  const dayLabels = document.createElement('div');
+  dayLabels.className = 'heatmap-day-labels';
+  dayLabels.setAttribute('aria-hidden', 'true');
+  ['', 'Mon', '', 'Wed', '', 'Fri', ''].forEach((lbl) => {
+    const sp = document.createElement('span');
+    sp.textContent = lbl;
+    dayLabels.append(sp);
+  });
+
+  const weeksHost = document.createElement('div');
+  weeksHost.className = 'heatmap-weeks';
+  weeksHost.style.gridTemplateColumns = `repeat(${WEEKS}, var(--heatmap-cell))`;
+
+  // Right: consistency metrics + live day readout
+  const aside = document.createElement('div');
+  aside.className = 'heatmap-aside';
+
+  const asideMetrics = document.createElement('div');
+  asideMetrics.className = 'heatmap-metrics';
+  [
+    ['Active Days', `${activeDays90} (${consistencyPct}%)`],
+    ['Best Week', bestWeekHours > 0 ? `${formatHoursLabel(bestWeekHours)} · ${bestWeekLabel}` : '—'],
+    ['Avg Active Day', avgActive > 0 ? formatHoursLabel(avgActive) : '—']
+  ].forEach(([lbl, val]) => {
+    const row = document.createElement('div');
+    row.className = 'heatmap-metric-row';
+    const k = document.createElement('span');
+    k.textContent = lbl;
+    const v = document.createElement('strong');
+    v.textContent = val;
+    row.append(k, v);
+    asideMetrics.append(row);
+  });
+
+  const readout = document.createElement('div');
+  readout.className = 'heatmap-readout';
+  const readoutDate = document.createElement('span');
+  readoutDate.className = 'heatmap-readout-date';
+  const readoutVal = document.createElement('strong');
+  readoutVal.className = 'heatmap-readout-val';
+  const readoutGames = document.createElement('span');
+  readoutGames.className = 'heatmap-readout-games';
+  readout.append(readoutDate, readoutVal, readoutGames);
+
+  function updateReadout(cell) {
+    if (!cell) {
+      readoutDate.textContent = 'Select a day';
+      readoutVal.textContent = 'No sessions yet';
+      readoutGames.textContent = 'Log play sessions or use the live timer to light up the calendar.';
+      return;
+    }
+    readoutDate.textContent = cell.date.toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric'
+    }) + (cell.isToday ? ' · Today' : '');
+    readoutVal.textContent = cell.hours > 0
+      ? `${formatHoursLabel(cell.hours)} · ${cell.sessionCount} ${cell.sessionCount === 1 ? 'session' : 'sessions'}`
+      : 'No playtime logged';
+    readoutGames.textContent = cell.games.length > 0
+      ? cell.games.slice(0, 3).join(', ') + (cell.games.length > 3 ? ` +${cell.games.length - 3} more` : '')
+      : 'Hover or tap any square to inspect daily activity.';
+  }
+
+  let selectedEl = null;
+  updateReadout(mostRecentActive || weeks[WEEKS - 1].days.find((c) => c.isToday) || null);
+
+  weeks.forEach((wk) => {
+    const colEl = document.createElement('div');
+    colEl.className = 'heatmap-week-col';
+    colEl.setAttribute('role', 'row');
+    wk.days.forEach((cell) => {
+      if (cell.isFuture) {
+        const blank = document.createElement('span');
+        blank.className = 'heatmap-cell is-future';
+        blank.setAttribute('aria-hidden', 'true');
+        colEl.append(blank);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `heatmap-cell heatmap-level-${cell.level}${cell.isToday ? ' is-today' : ''}`;
+      btn.setAttribute('role', 'gridcell');
+      const fullDate = cell.date.toLocaleDateString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+      btn.setAttribute(
+        'aria-label',
+        cell.hours > 0
+          ? `${fullDate}: ${formatHoursLabel(cell.hours)} played (${cell.games.join(', ')})`
+          : `${fullDate}: No playtime logged`
+      );
+
+      btn.addEventListener('pointerenter', (e) => {
+        showHeatmapTooltip(e, cell);
+        updateReadout(cell);
+      });
+      btn.addEventListener('pointermove', (e) => {
+        showHeatmapTooltip(e, cell);
+      });
+      btn.addEventListener('pointerleave', () => {
+        hideD3Tooltip();
+      });
+      btn.addEventListener('focus', (e) => {
+        showHeatmapTooltip(e, cell);
+        updateReadout(cell);
+      });
+      btn.addEventListener('blur', () => {
+        hideD3Tooltip();
+      });
+      btn.addEventListener('click', (e) => {
+        if (selectedEl) selectedEl.classList.remove('is-selected');
+        selectedEl = btn;
+        btn.classList.add('is-selected');
+        updateReadout(cell);
+        showHeatmapTooltip(e, cell);
+      });
+
+      colEl.append(btn);
+    });
+    weeksHost.append(colEl);
+  });
+
+  bodyRow.append(dayLabels, weeksHost);
+  gridTable.append(monthRow, bodyRow);
+  scrollWrap.append(gridTable);
+
+  // Legend row
+  const legendRow = document.createElement('div');
+  legendRow.className = 'heatmap-legend';
+  const lessLbl = document.createElement('span');
+  lessLbl.textContent = 'Less';
+  legendRow.append(lessLbl);
+  [0, 1, 2, 3, 4].forEach((lvl) => {
+    const sw = document.createElement('span');
+    sw.className = `heatmap-legend-cell heatmap-level-${lvl}`;
+    sw.setAttribute('aria-hidden', 'true');
+    legendRow.append(sw);
+  });
+  const moreLbl = document.createElement('span');
+  moreLbl.textContent = 'More';
+  legendRow.append(moreLbl);
+
+  gridCol.append(scrollWrap, legendRow);
+  aside.append(asideMetrics, readout);
+  layout.append(gridCol, aside);
+  panel.append(head, layout);
+
+  // Scroll right on narrow screens so most recent weeks are visible first
+  requestAnimationFrame(() => {
+    if (scrollWrap.scrollWidth > scrollWrap.clientWidth) {
+      scrollWrap.scrollLeft = scrollWrap.scrollWidth;
+    }
+  });
+
+  return panel;
 }
 
 function showD3Tooltip(event, datum, metric) {
