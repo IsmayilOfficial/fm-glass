@@ -160,7 +160,8 @@ const RELEASES_DATA = [
     title: 'Ghost of Yotei',
     platform: 'PS5',
     genre: 'Action Adventure',
-    releaseWindow: 'October 2026',
+    releaseDate: '2027-02-18',
+    releaseWindow: 'Feb 18, 2027',
     stage: 'Upcoming',
     coverId: 'cover-indigo',
     description: 'Set across northern Japan in 1603 with expansive open vistas and grounded blade combat.'
@@ -170,7 +171,8 @@ const RELEASES_DATA = [
     title: 'Hollow Knight: Silksong',
     platform: 'Switch',
     genre: 'Metroidvania',
-    releaseWindow: 'Released Mar 2026',
+    releaseDate: '2026-12-10',
+    releaseWindow: 'Released Dec 2026',
     stage: 'Just Released',
     coverId: 'cover-cyan',
     description: 'Fast acrobatic platforming and intricate boss encounters in a brand-new haunted kingdom.'
@@ -180,7 +182,8 @@ const RELEASES_DATA = [
     title: 'Fable',
     platform: 'Xbox',
     genre: 'Action RPG',
-    releaseWindow: 'November 2026',
+    releaseDate: '2027-04-22',
+    releaseWindow: 'Apr 22, 2027',
     stage: 'Upcoming',
     coverId: 'cover-emerald',
     description: 'A witty fantasy reboot in Albion focused on player choice, humor, and dynamic storytelling.'
@@ -190,7 +193,8 @@ const RELEASES_DATA = [
     title: 'Slay the Spire 2',
     platform: 'PC',
     genre: 'Deckbuilder',
-    releaseWindow: 'Released May 2026',
+    releaseDate: '2026-11-12',
+    releaseWindow: 'Released Nov 2026',
     stage: 'Just Released',
     coverId: 'cover-amber',
     description: 'New playable classes, alternate spire biomes, and expanded relic combinations.'
@@ -372,6 +376,8 @@ function createDefaultState() {
       shortcuts: { ...DEFAULT_SHORTCUTS },
       sidebarCollapsed: false,
       timerAlertMins: 45,
+      soundChimes: true,
+      autoPromoteWishlisted: true,
       autoBackup: {
         enabled: false,
         mode: 'changes-10'
@@ -384,6 +390,8 @@ function createDefaultState() {
     achievements: {
       unlocked: {}
     },
+    customReleases: [],
+    promotedReleaseIds: ['rel-2'],
     games: [
       {
         id: 'game-valhalla',
@@ -771,6 +779,57 @@ function normalizeActiveTimer(raw, games) {
   };
 }
 
+function normalizeIsoDate(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return '';
+  const [y, m, d] = trimmed.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return '';
+  return trimmed;
+}
+
+function formatReleaseWindowFromIso(isoDate) {
+  if (!isoDate) return 'TBA';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    }).format(dt);
+  } catch {
+    return isoDate;
+  }
+}
+
+function normalizeRelease(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 80) : '';
+  if (!title) return null;
+  const releaseDate = normalizeIsoDate(raw.releaseDate);
+  const today = getDayKey(Date.now());
+  const stage = releaseDate
+    ? (releaseDate <= today ? 'Just Released' : 'Upcoming')
+    : (raw.stage === 'Just Released' ? 'Just Released' : 'Upcoming');
+  const releaseWindow = releaseDate
+    ? formatReleaseWindowFromIso(releaseDate)
+    : (typeof raw.releaseWindow === 'string' && raw.releaseWindow.trim() ? raw.releaseWindow.trim().slice(0, 40) : 'TBA');
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : `crel-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    platform: ['PS5', 'PC', 'Xbox', 'Switch'].includes(raw.platform) ? raw.platform : 'PS5',
+    genre: typeof raw.genre === 'string' && raw.genre.trim() ? raw.genre.trim().slice(0, 40) : 'Adventure',
+    releaseDate,
+    releaseWindow,
+    stage,
+    coverId: PRESET_COVERS.some((c) => c.id === raw.coverId) ? raw.coverId : 'cover-cyan',
+    description: typeof raw.description === 'string' ? raw.description.trim().slice(0, 180) : '',
+    isCustom: true
+  };
+}
+
 function normalizeState(raw) {
   const defaults = createDefaultState();
   const rawTheme = raw?.preferences?.theme;
@@ -790,6 +849,9 @@ function normalizeState(raw) {
     ? raw.preferences.playQueue
     : defaults.playQueue;
   const playQueue = [...new Set(rawQueue.filter((id) => typeof id === 'string' && gameIdSet.has(id)))];
+  const customReleases = Array.isArray(raw?.customReleases)
+    ? raw.customReleases.map(normalizeRelease).filter(Boolean)
+    : [];
 
   return {
     profile: { ...defaults.profile, ...(raw?.profile && typeof raw.profile === 'object' ? raw.profile : {}) },
@@ -809,6 +871,8 @@ function normalizeState(raw) {
       timerAlertMins: TIMER_ALERT_CYCLE.includes(Number(raw?.preferences?.timerAlertMins))
         ? Number(raw.preferences.timerAlertMins)
         : 45,
+      soundChimes: raw?.preferences?.soundChimes !== false,
+      autoPromoteWishlisted: raw?.preferences?.autoPromoteWishlisted !== false,
       autoBackup: {
         enabled: Boolean(raw?.preferences?.autoBackup?.enabled),
         mode: ['changes-10', 'changes-20', 'daily'].includes(raw?.preferences?.autoBackup?.mode)
@@ -822,6 +886,10 @@ function normalizeState(raw) {
     activeTimer: normalizeActiveTimer(raw?.activeTimer, games),
     achievements: normalizeAchievements(raw?.achievements),
     games,
+    customReleases,
+    promotedReleaseIds: Array.isArray(raw?.promotedReleaseIds)
+      ? [...new Set(raw.promotedReleaseIds.filter((id) => typeof id === 'string'))]
+      : defaults.promotedReleaseIds,
     followedStreamIds: Array.isArray(raw?.followedStreamIds)
       ? raw.followedStreamIds.filter((id) => typeof id === 'string')
       : defaults.followedStreamIds,
@@ -907,6 +975,9 @@ let ui = {
   cmdSelectedIndex: 0,
   csvWizard: null,
   diffWizard: null,
+  selectMode: false,
+  selectedGameIds: [],
+  focusNoteDraft: '',
   toastTimer: null,
   achievementQueue: [],
   achievementToastTimer: null,
@@ -1419,6 +1490,38 @@ const dom = {
   glassShell: document.querySelector('.glass'),
   sessionAlertsBtn: document.getElementById('sessionAlertsBtn'),
   sessionAlertsLabel: document.getElementById('sessionAlertsLabel'),
+  sessionFocusBtn: document.getElementById('sessionFocusBtn'),
+  toggleSelectModeBtn: document.getElementById('toggleSelectModeBtn'),
+  bulkActionBar: document.getElementById('bulkActionBar'),
+  bulkSelectedCount: document.getElementById('bulkSelectedCount'),
+  bulkSelectAllBtn: document.getElementById('bulkSelectAllBtn'),
+  bulkClearBtn: document.getElementById('bulkClearBtn'),
+  bulkStatusSelect: document.getElementById('bulkStatusSelect'),
+  bulkApplyStatusBtn: document.getElementById('bulkApplyStatusBtn'),
+  bulkShelfSelect: document.getElementById('bulkShelfSelect'),
+  bulkApplyShelfBtn: document.getElementById('bulkApplyShelfBtn'),
+  bulkTagInput: document.getElementById('bulkTagInput'),
+  bulkApplyTagBtn: document.getElementById('bulkApplyTagBtn'),
+  bulkDeleteBtn: document.getElementById('bulkDeleteBtn'),
+  focusOverlayBackdrop: document.getElementById('focusOverlayBackdrop'),
+  focusStatusPill: document.getElementById('focusStatusPill'),
+  focusLiveDot: document.getElementById('focusLiveDot'),
+  focusStatusText: document.getElementById('focusStatusText'),
+  focusChimeToggleBtn: document.getElementById('focusChimeToggleBtn'),
+  focusTestChimeBtn: document.getElementById('focusTestChimeBtn'),
+  focusGameCover: document.getElementById('focusGameCover'),
+  focusGameTitle: document.getElementById('focusGameTitle'),
+  focusGameMeta: document.getElementById('focusGameMeta'),
+  focusClockDisplay: document.getElementById('focusClockDisplay'),
+  focusBreakMeta: document.getElementById('focusBreakMeta'),
+  focusProgressReadout: document.getElementById('focusProgressReadout'),
+  focusProgressRange: document.getElementById('focusProgressRange'),
+  focusLiveNoteInput: document.getElementById('focusLiveNoteInput'),
+  focusChecklistCount: document.getElementById('focusChecklistCount'),
+  focusChecklistHost: document.getElementById('focusChecklistHost'),
+  focusDiscardBtn: document.getElementById('focusDiscardBtn'),
+  focusPauseBtn: document.getElementById('focusPauseBtn'),
+  focusFinishBtn: document.getElementById('focusFinishBtn'),
   toast: document.getElementById('toast'),
   toastMessage: document.getElementById('toastMessage'),
   toastActionBtn: document.getElementById('toastActionBtn')
@@ -1481,7 +1584,7 @@ function renderSidebar() {
   dom.countStreams.textContent = String(STREAMS_DATA.length);
   dom.countActive.textContent = String(activeCount);
   dom.countStats.textContent = String(totalSessions);
-  dom.countNew.textContent = String(RELEASES_DATA.length);
+  dom.countNew.textContent = String(getAllReleases().length);
   dom.countLibrary.textContent = String(state.games.length);
   dom.shortcutsKeyHint.textContent = formatKeyLabel(state.preferences.shortcuts.showShortcuts);
 
@@ -1957,6 +2060,86 @@ function renderSubviewTabs() {
   host.replaceChildren(...nodes);
 }
 
+function pruneSelectedGameIds() {
+  const valid = new Set(state.games.map((g) => g.id));
+  ui.selectedGameIds = ui.selectedGameIds.filter((id) => valid.has(id));
+}
+
+function isGameSelected(id) {
+  return ui.selectedGameIds.includes(id);
+}
+
+function renderBulkActionBar() {
+  if (!dom.bulkActionBar) return;
+  pruneSelectedGameIds();
+  const isGameCollection = ui.tab === 'games' || (ui.tab === 'library' && ui.librarySubView === 'collection');
+  const active = isGameCollection && (ui.selectMode || ui.selectedGameIds.length > 0);
+  if (dom.glassShell) {
+    dom.glassShell.classList.toggle('is-select-mode', active);
+  }
+  document.body.classList.toggle('has-bulk-bar', active);
+  dom.bulkActionBar.hidden = !active;
+  if (!active) return;
+
+  const count = ui.selectedGameIds.length;
+  if (dom.bulkSelectedCount) {
+    dom.bulkSelectedCount.textContent = `${count} selected`;
+  }
+  const hasSelection = count > 0;
+  if (dom.bulkStatusSelect) dom.bulkStatusSelect.disabled = !hasSelection;
+  if (dom.bulkApplyStatusBtn) dom.bulkApplyStatusBtn.disabled = !hasSelection;
+  if (dom.bulkApplyShelfBtn) dom.bulkApplyShelfBtn.disabled = !hasSelection || getShelves().length === 0;
+  if (dom.bulkTagInput) dom.bulkTagInput.disabled = !hasSelection;
+  if (dom.bulkApplyTagBtn) dom.bulkApplyTagBtn.disabled = !hasSelection;
+  if (dom.bulkDeleteBtn) dom.bulkDeleteBtn.disabled = !hasSelection;
+
+  if (dom.bulkShelfSelect) {
+    const prev = dom.bulkShelfSelect.value;
+    const shelves = getShelves();
+    if (shelves.length === 0) {
+      dom.bulkShelfSelect.replaceChildren(Object.assign(document.createElement('option'), { value: '', textContent: 'No shelves' }));
+      dom.bulkShelfSelect.disabled = true;
+    } else {
+      dom.bulkShelfSelect.disabled = !hasSelection;
+      const opts = [
+        Object.assign(document.createElement('option'), { value: '', textContent: 'Add to shelf…' }),
+        ...shelves.map((s) => Object.assign(document.createElement('option'), { value: s.id, textContent: s.name }))
+      ];
+      dom.bulkShelfSelect.replaceChildren(...opts);
+      if (prev && shelves.some((s) => s.id === prev)) dom.bulkShelfSelect.value = prev;
+    }
+  }
+}
+
+function toggleGameSelection(gameId) {
+  const idx = ui.selectedGameIds.indexOf(gameId);
+  const nextSelected = idx === -1;
+  if (nextSelected) ui.selectedGameIds.push(gameId);
+  else ui.selectedGameIds.splice(idx, 1);
+
+  if (ui.selectedGameIds.length > 0) ui.selectMode = true;
+  document.querySelectorAll(`.card[data-game-id="${CSS.escape(gameId)}"]`).forEach((cardEl) => {
+    cardEl.classList.toggle('is-selected', nextSelected);
+    const cb = cardEl.querySelector('.card-select-check');
+    if (cb) cb.checked = nextSelected;
+  });
+  if (dom.toggleSelectModeBtn) {
+    dom.toggleSelectModeBtn.classList.toggle('is-active', ui.selectMode);
+    dom.toggleSelectModeBtn.setAttribute('aria-pressed', String(ui.selectMode));
+    dom.toggleSelectModeBtn.textContent = ui.selectMode ? 'Done' : 'Select';
+  }
+  renderBulkActionBar();
+}
+
+function toggleSelectMode(force) {
+  const next = typeof force === 'boolean' ? force : !ui.selectMode;
+  ui.selectMode = next;
+  if (!next) {
+    ui.selectedGameIds = [];
+  }
+  renderApp();
+}
+
 function renderToolbar() {
   dom.clearSearchBtn.hidden = ui.search.length === 0;
 
@@ -1966,6 +2149,12 @@ function renderToolbar() {
   dom.toolbarSection.hidden = isStatsTab || isLibraryInsights;
   dom.statsStrip.hidden = !isGameCollection;
   dom.sortWrap.hidden = !isGameCollection;
+  if (dom.toggleSelectModeBtn) {
+    dom.toggleSelectModeBtn.hidden = !isGameCollection;
+    dom.toggleSelectModeBtn.classList.toggle('is-active', isGameCollection && ui.selectMode);
+    dom.toggleSelectModeBtn.setAttribute('aria-pressed', String(isGameCollection && ui.selectMode));
+    dom.toggleSelectModeBtn.textContent = ui.selectMode ? 'Done' : 'Select';
+  }
   if (dom.viewModeToggle) {
     dom.viewModeToggle.hidden = !isGameCollection;
     const mode = state.preferences?.viewMode === 'grid' ? 'grid' : 'list';
@@ -1980,6 +2169,7 @@ function renderToolbar() {
   dom.toggleQuickAddBtn.hidden = !isGameCollection;
 
   renderPlayQueuePanel();
+  renderBulkActionBar();
 
   if (isStatsTab || isLibraryInsights) return;
 
@@ -2071,11 +2261,25 @@ function logQuickHour(gameId) {
 
 function buildGameCard(game) {
   const card = document.createElement('article');
-  card.className = 'card';
+  const selected = isGameSelected(game.id);
+  card.className = `card${selected ? ' is-selected' : ''}`;
+  card.dataset.gameId = game.id;
+
+  const selectWrap = document.createElement('label');
+  selectWrap.className = 'card-select-wrap';
+  selectWrap.title = 'Select game for batch editing';
+  const selectCheck = document.createElement('input');
+  selectCheck.type = 'checkbox';
+  selectCheck.className = 'card-select-check';
+  selectCheck.checked = selected;
+  selectCheck.setAttribute('aria-label', `Select ${game.title}`);
+  selectCheck.addEventListener('click', (e) => e.stopPropagation());
+  selectCheck.addEventListener('change', () => toggleGameSelection(game.id));
+  selectWrap.append(selectCheck);
 
   const cover = document.createElement('div');
   cover.className = 'card-cover';
-  cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title));
+  cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title), selectWrap);
 
   const info = document.createElement('div');
   info.className = 'card-info';
@@ -2788,9 +2992,266 @@ function buildSocialActivityWidget({ compact = false } = {}) {
   return panel;
 }
 
+function getReleaseCountdownInfo(rel) {
+  const todayKey = getDayKey(Date.now());
+  const iso = normalizeIsoDate(rel.releaseDate);
+  if (!iso) {
+    const released = rel.stage === 'Just Released';
+    return {
+      iso: '',
+      stage: released ? 'Just Released' : 'Upcoming',
+      badgeText: released ? 'Available' : (rel.releaseWindow || 'TBA'),
+      released,
+      isToday: false,
+      diffDays: null
+    };
+  }
+  const [y, m, d] = iso.split('-').map(Number);
+  const [ty, tm, td] = todayKey.split('-').map(Number);
+  const targetMs = new Date(y, m - 1, d).getTime();
+  const todayMs = new Date(ty, tm - 1, td).getTime();
+  const diffDays = Math.round((targetMs - todayMs) / 86400000);
+  if (diffDays > 1) {
+    return {
+      iso,
+      stage: 'Upcoming',
+      badgeText: `In ${diffDays}d`,
+      released: false,
+      isToday: false,
+      diffDays
+    };
+  }
+  if (diffDays === 1) {
+    return {
+      iso,
+      stage: 'Upcoming',
+      badgeText: 'Tomorrow',
+      released: false,
+      isToday: false,
+      diffDays: 1
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      iso,
+      stage: 'Just Released',
+      badgeText: 'Launches Today!',
+      released: true,
+      isToday: true,
+      diffDays: 0
+    };
+  }
+  return {
+    iso,
+    stage: 'Just Released',
+    badgeText: 'Just Released',
+    released: true,
+    isToday: false,
+    diffDays
+  };
+}
+
+function getAllReleases() {
+  const custom = (Array.isArray(state.customReleases) ? state.customReleases : []).map((rel) => {
+    const info = getReleaseCountdownInfo(rel);
+    return {
+      ...rel,
+      isCustom: true,
+      stage: info.stage,
+      releaseWindow: rel.releaseDate ? formatReleaseWindowFromIso(rel.releaseDate) : (rel.releaseWindow || 'TBA'),
+      countdown: info
+    };
+  });
+  const builtin = RELEASES_DATA.map((rel) => {
+    const info = getReleaseCountdownInfo(rel);
+    return {
+      ...rel,
+      isCustom: false,
+      stage: info.stage,
+      countdown: info
+    };
+  });
+  return [...custom, ...builtin];
+}
+
+function promoteReleasedWishlistedTitles(options = {}) {
+  if (state.preferences?.autoPromoteWishlisted === false) return [];
+  if (!Array.isArray(state.promotedReleaseIds)) state.promotedReleaseIds = [];
+  const all = getAllReleases();
+  const promotedTitles = [];
+  let changed = false;
+
+  all.forEach((rel) => {
+    if (!state.wishlistedReleaseIds.includes(rel.id)) return;
+    if (!rel.countdown.released) return;
+    if (state.promotedReleaseIds.includes(rel.id)) return;
+
+    state.promotedReleaseIds.push(rel.id);
+    changed = true;
+    const exists = state.games.some((g) => g.title.toLowerCase() === rel.title.toLowerCase());
+    if (!exists) {
+      state.games.unshift({
+        id: `game-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        title: rel.title,
+        platform: rel.platform,
+        genre: rel.genre || 'Adventure',
+        status: 'Backlog',
+        priority: 'High',
+        progress: 0,
+        hours: 0,
+        rating: 0,
+        coverId: rel.coverId || 'cover-cyan',
+        customCoverDataUrl: '',
+        notes: rel.releaseDate
+          ? `Auto-promoted from Wishlist on launch day (${formatReleaseWindowFromIso(rel.releaseDate)}).`
+          : 'Auto-promoted from Wishlist on launch.',
+        tags: ['Launch Day'],
+        shelfIds: [],
+        sessions: [],
+        checklist: [],
+        journal: [],
+        completedAt: 0,
+        updatedAt: Date.now()
+      });
+      promotedTitles.push(rel.title);
+    }
+  });
+
+  if (changed && !options.skipSave) {
+    saveState({ trackChange: false, syncLabel: 'Wishlisted release promoted' });
+  }
+  if (options.notify && promotedTitles.length > 0) {
+    const label = promotedTitles.length === 1
+      ? `Launch day! "${promotedTitles[0]}" auto-promoted from Wishlist to Backlog`
+      : `Launch day! Promoted ${promotedTitles.length} wishlisted games to Backlog`;
+    showToast(label, 'View Library', () => {
+      ui.tab = 'library';
+      ui.statusFilter = 'Backlog';
+      renderApp();
+    });
+  }
+  return promotedTitles;
+}
+
+function escapeIcsText(str) {
+  return String(str || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+function exportWishlistIcs() {
+  const wishlistedWithDates = getAllReleases().filter(
+    (rel) => state.wishlistedReleaseIds.includes(rel.id) && normalizeIsoDate(rel.releaseDate)
+  );
+  if (wishlistedWithDates.length === 0) {
+    showToast('Wishlist a release with a launch date before exporting .ics');
+    return;
+  }
+
+  const dtStamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//FM Glass//Gaming Release Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH'
+  ];
+
+  wishlistedWithDates.forEach((rel) => {
+    const [y, m, d] = rel.releaseDate.split('-').map(Number);
+    const startStr = `${String(y).padStart(4, '0')}${String(m).padStart(2, '0')}${String(d).padStart(2, '0')}`;
+    const nextDate = new Date(y, m - 1, d + 1);
+    const endStr = `${String(nextDate.getFullYear()).padStart(4, '0')}${String(nextDate.getMonth() + 1).padStart(2, '0')}${String(nextDate.getDate()).padStart(2, '0')}`;
+
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${rel.id}@fmglass.local`,
+      `DTSTAMP:${dtStamp}`,
+      `DTSTART;VALUE=DATE:${startStr}`,
+      `DTEND;VALUE=DATE:${endStr}`,
+      `SUMMARY:${escapeIcsText(`${rel.title} Launches (${rel.platform})`)}`,
+      `DESCRIPTION:${escapeIcsText(`${rel.genre} — ${rel.description || 'Tracked in FM Glass Wishlist.'}`)}`,
+      'END:VEVENT'
+    );
+  });
+
+  lines.push('END:VCALENDAR');
+  const blob = new Blob([`${lines.join('\r\n')}\r\n`], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'fm-glass-wishlist-launches.ics';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${wishlistedWithDates.length} launch ${wishlistedWithDates.length === 1 ? 'date' : 'dates'} to .ics`);
+}
+
+function openReleaseModal(rel = null) {
+  const isEdit = Boolean(rel);
+  document.getElementById('releaseModalTitle').textContent = isEdit ? 'Edit Release' : 'Add Upcoming Release';
+  document.getElementById('releaseIdInput').value = isEdit ? rel.id : '';
+  document.getElementById('releaseTitleInput').value = isEdit ? rel.title : '';
+  document.getElementById('releasePlatformInput').value = isEdit ? rel.platform : (state.profile.platform || 'PS5');
+  document.getElementById('releaseGenreInput').value = isEdit ? rel.genre : '';
+  document.getElementById('releaseDateInput').value = isEdit ? (rel.releaseDate || '') : '';
+  document.getElementById('releaseCoverInput').value = isEdit ? (rel.coverId || 'cover-cyan') : 'cover-cyan';
+  document.getElementById('releaseDescInput').value = isEdit ? (rel.description || '') : '';
+  document.getElementById('releaseTitleError').hidden = true;
+  openModal('releaseModalBackdrop');
+  setTimeout(() => document.getElementById('releaseTitleInput')?.focus(), 40);
+}
+
 function renderNewReleasesView() {
+  const toolbar = document.createElement('div');
+  toolbar.className = 'releases-toolbar';
+
+  const leftBtns = document.createElement('div');
+  leftBtns.className = 'releases-toolbar-actions';
+
+  const addReleaseBtn = document.createElement('button');
+  addReleaseBtn.type = 'button';
+  addReleaseBtn.className = 'btn btn-primary btn-sm';
+  addReleaseBtn.id = 'addReleaseBtn';
+  addReleaseBtn.textContent = '+ Add Release';
+  addReleaseBtn.addEventListener('click', () => openReleaseModal(null));
+
+  const exportIcsBtn = document.createElement('button');
+  exportIcsBtn.type = 'button';
+  exportIcsBtn.className = 'btn btn-secondary btn-sm';
+  exportIcsBtn.id = 'exportWishlistIcsBtn';
+  exportIcsBtn.textContent = 'Export Wishlist .ics';
+  exportIcsBtn.addEventListener('click', exportWishlistIcs);
+
+  leftBtns.append(addReleaseBtn, exportIcsBtn);
+
+  const promoteLabel = document.createElement('label');
+  promoteLabel.className = 'auto-promote-toggle';
+  const promoteCheck = document.createElement('input');
+  promoteCheck.type = 'checkbox';
+  promoteCheck.id = 'autoPromoteToggle';
+  promoteCheck.checked = state.preferences?.autoPromoteWishlisted !== false;
+  promoteCheck.addEventListener('change', () => {
+    state.preferences.autoPromoteWishlisted = promoteCheck.checked;
+    if (promoteCheck.checked) {
+      const promoted = promoteReleasedWishlistedTitles({ notify: true, skipSave: true });
+      saveState({ trackChange: false });
+      if (promoted.length === 0) showToast('Auto-promote on launch day enabled');
+      renderApp();
+    } else {
+      saveState({ trackChange: false });
+      showToast('Auto-promote on launch day paused');
+    }
+  });
+  const promoteCopy = document.createElement('span');
+  promoteCopy.textContent = 'Auto-promote wishlisted on launch day';
+  promoteLabel.append(promoteCheck, promoteCopy);
+
+  toolbar.append(leftBtns, promoteLabel);
+
   const q = ui.search.trim().toLowerCase();
-  const list = RELEASES_DATA.filter((rel) => {
+  const list = getAllReleases().filter((rel) => {
     const isWish = state.wishlistedReleaseIds.includes(rel.id);
     if (ui.releaseFilter === 'Upcoming' && rel.stage !== 'Upcoming') return false;
     if (ui.releaseFilter === 'Just Released' && rel.stage !== 'Just Released') return false;
@@ -2804,9 +3265,10 @@ function renderNewReleasesView() {
 
   if (list.length === 0) {
     dom.contentArea.replaceChildren(
+      toolbar,
       buildEmptyState(
         'No releases match',
-        'Try another filter or browse all upcoming and recent titles.',
+        'Try another filter or add a custom upcoming title with its launch date.',
         'Show All Releases',
         () => {
           ui.search = '';
@@ -2839,20 +3301,23 @@ function renderNewReleasesView() {
     const scrimText = document.createElement('span');
     scrimText.className = 'media-scrim-text';
     scrimText.textContent = `${rel.stage} · ${rel.releaseWindow}`;
-    scrim.append(scrimText);
+    const countdownChip = document.createElement('span');
+    countdownChip.className = `release-countdown-chip${rel.countdown.isToday ? ' is-today' : rel.countdown.released ? ' is-released' : ''}`;
+    countdownChip.textContent = rel.countdown.badgeText;
+    scrim.append(scrimText, countdownChip);
     thumb.append(scrim);
 
     const body = document.createElement('div');
     body.className = 'media-body';
     const meta = document.createElement('p');
     meta.className = 'card-meta';
-    meta.textContent = `${rel.platform} · ${rel.genre}`;
+    meta.textContent = `${rel.platform} · ${rel.genre}${rel.isCustom ? ' · Custom' : ''}`;
     const title = document.createElement('h2');
     title.className = 'media-title';
     title.textContent = rel.title;
     const desc = document.createElement('p');
     desc.className = 'media-desc';
-    desc.textContent = rel.description;
+    desc.textContent = rel.description || 'Tracked upcoming launch.';
 
     const footer = document.createElement('div');
     footer.className = 'media-footer';
@@ -2867,9 +3332,12 @@ function renderNewReleasesView() {
         showToast(`Removed ${rel.title} from wishlist`);
       } else {
         state.wishlistedReleaseIds.push(rel.id);
-        showToast(`Added ${rel.title} to wishlist`);
+        const promoted = promoteReleasedWishlistedTitles({ notify: true, skipSave: true });
+        if (!promoted.includes(rel.title)) {
+          showToast(`Added ${rel.title} to wishlist`);
+        }
       }
-      saveState();
+      saveState({ trackChange: false });
       renderApp();
     });
 
@@ -2880,6 +3348,10 @@ function renderNewReleasesView() {
     addBtn.textContent = alreadyOwned ? 'In Library' : 'Add to Library';
     addBtn.addEventListener('click', () => {
       if (alreadyOwned) return;
+      pushUndoSnapshot(`Add ${rel.title} from Releases`);
+      if (!state.promotedReleaseIds.includes(rel.id)) {
+        state.promotedReleaseIds.push(rel.id);
+      }
       state.games.unshift({
         id: `game-${Date.now()}`,
         title: rel.title,
@@ -2893,23 +3365,57 @@ function renderNewReleasesView() {
         coverId: rel.coverId,
         customCoverDataUrl: '',
         notes: rel.stage === 'Upcoming' ? `Launches ${rel.releaseWindow}.` : '',
+        tags: [],
+        shelfIds: [],
         sessions: [],
         checklist: [],
+        journal: [],
         completedAt: 0,
         updatedAt: Date.now()
       });
       saveState();
       renderApp();
-      showToast(`Added ${rel.title} to Library`);
+      showUndoToast(`Added ${rel.title} to Library`);
     });
 
     footer.append(wishBtn, addBtn);
+
+    if (rel.isCustom) {
+      const inlineActions = document.createElement('div');
+      inlineActions.className = 'card-actions-inline';
+
+      const editRelBtn = document.createElement('button');
+      editRelBtn.type = 'button';
+      editRelBtn.className = 'icon-btn icon-btn--sm';
+      editRelBtn.title = 'Edit custom release';
+      editRelBtn.setAttribute('aria-label', `Edit ${rel.title}`);
+      editRelBtn.append(createIconSvg('edit'));
+      editRelBtn.addEventListener('click', () => openReleaseModal(rel));
+
+      const delRelBtn = document.createElement('button');
+      delRelBtn.type = 'button';
+      delRelBtn.className = 'icon-btn icon-btn--sm icon-btn--danger';
+      delRelBtn.title = 'Delete custom release';
+      delRelBtn.setAttribute('aria-label', `Delete ${rel.title}`);
+      delRelBtn.append(createIconSvg('trash'));
+      delRelBtn.addEventListener('click', () => {
+        state.customReleases = (state.customReleases || []).filter((item) => item.id !== rel.id);
+        state.wishlistedReleaseIds = state.wishlistedReleaseIds.filter((id) => id !== rel.id);
+        saveState({ trackChange: false });
+        renderApp();
+        showToast(`Removed ${rel.title} from releases`);
+      });
+
+      inlineActions.append(editRelBtn, delRelBtn);
+      footer.append(inlineActions);
+    }
+
     body.append(meta, title, desc, footer);
     card.append(thumb, body);
     grid.append(card);
   });
 
-  dom.contentArea.replaceChildren(grid);
+  dom.contentArea.replaceChildren(toolbar, grid);
 }
 
 // ---------- Stats & Analytics View ----------
@@ -6862,25 +7368,155 @@ function renderActiveSessionStrip() {
   document.title = timer.isRunning
     ? `▶ ${clockText} · FM Glass`
     : `❚❚ ${clockText} · FM Glass`;
+
+  renderFocusOverlay();
 }
 
-function playGentleChime() {
+let renderedFocusCoverKey = '';
+
+function renderFocusOverlay() {
+  if (!dom.focusOverlayBackdrop || dom.focusOverlayBackdrop.hidden) return;
+  const timer = state.activeTimer;
+  const game = timer ? state.games.find((g) => g.id === timer.gameId) : null;
+  if (!timer || !game) {
+    closeModal('focusOverlayBackdrop');
+    renderedFocusCoverKey = '';
+    return;
+  }
+
+  const elapsedMs = getTimerElapsedMs(timer);
+  const clockText = formatTimerClock(elapsedMs);
+  const coverKey = `${game.id}:${game.coverId}:${game.customCoverDataUrl ? 'custom' : 'preset'}`;
+  if (renderedFocusCoverKey !== coverKey && dom.focusGameCover) {
+    dom.focusGameCover.replaceChildren(
+      renderCoverNode(game.coverId, game.customCoverDataUrl, game.title)
+    );
+    renderedFocusCoverKey = coverKey;
+  }
+
+  if (dom.focusLiveDot) dom.focusLiveDot.classList.toggle('is-paused', !timer.isRunning);
+  if (dom.focusStatusText) dom.focusStatusText.textContent = timer.isRunning ? 'NOW PLAYING' : 'PAUSED';
+  if (dom.focusPauseBtn) dom.focusPauseBtn.textContent = timer.isRunning ? 'Pause' : 'Resume';
+  if (dom.focusGameTitle) dom.focusGameTitle.textContent = game.title;
+  if (dom.focusGameMeta) {
+    const parts = [game.platform, game.genre || 'Adventure', formatHoursLabel(game.hours)];
+    dom.focusGameMeta.textContent = parts.join(' · ');
+  }
+  if (dom.focusClockDisplay) dom.focusClockDisplay.textContent = clockText;
+
+  const chimesOn = state.preferences?.soundChimes !== false;
+  if (dom.focusChimeToggleBtn) {
+    dom.focusChimeToggleBtn.textContent = chimesOn ? 'Chimes: On' : 'Chimes: Off';
+    dom.focusChimeToggleBtn.setAttribute('aria-pressed', String(chimesOn));
+    dom.focusChimeToggleBtn.classList.toggle('is-active', chimesOn);
+  }
+
+  if (dom.focusBreakMeta) {
+    const breakMins = Number(state.preferences.timerAlertMins) || 0;
+    if (breakMins <= 0) {
+      dom.focusBreakMeta.textContent = 'Break reminders off';
+    } else {
+      const intervalMs = breakMins * 60000;
+      const remMs = intervalMs - (elapsedMs % intervalMs);
+      const remMin = Math.floor(remMs / 60000);
+      const remSec = Math.floor((remMs % 60000) / 1000);
+      dom.focusBreakMeta.textContent = `Next break chime in ${remMin}m ${String(remSec).padStart(2, '0')}s · Every ${breakMins}m`;
+    }
+  }
+
+  if (dom.focusProgressRange && document.activeElement !== dom.focusProgressRange) {
+    dom.focusProgressRange.value = String(game.progress || 0);
+    dom.focusProgressRange.style.setProperty('--fill', `${game.progress || 0}%`);
+  }
+  if (dom.focusProgressReadout) dom.focusProgressReadout.textContent = `${game.progress || 0}%`;
+
+  if (dom.focusLiveNoteInput && document.activeElement !== dom.focusLiveNoteInput) {
+    dom.focusLiveNoteInput.value = ui.focusNoteDraft || '';
+  }
+
+  if (dom.focusChecklistHost && dom.focusChecklistCount) {
+    const goals = Array.isArray(game.checklist) ? game.checklist : [];
+    const done = goals.filter((c) => c.done).length;
+    dom.focusChecklistCount.textContent = `${done}/${goals.length}`;
+    if (goals.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'focus-checklist-empty';
+      empty.textContent = 'No goals yet — add quest goals inside Play History.';
+      dom.focusChecklistHost.replaceChildren(empty);
+    } else {
+      dom.focusChecklistHost.replaceChildren(
+        ...goals.map((item) => {
+          const row = document.createElement('label');
+          row.className = `focus-checklist-item${item.done ? ' is-done' : ''}`;
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = Boolean(item.done);
+          cb.addEventListener('change', () => {
+            pushUndoSnapshot(`Toggle focus goal on ${game.title}`);
+            item.done = cb.checked;
+            game.updatedAt = Date.now();
+            saveState();
+            renderFocusOverlay();
+            if (ui.tab === 'games') renderGamesView(true);
+            else if (ui.tab === 'library') renderGamesView(false);
+          });
+          const span = document.createElement('span');
+          span.textContent = item.text;
+          row.append(cb, span);
+          return row;
+        })
+      );
+    }
+  }
+}
+
+function openFocusOverlay() {
+  if (!state.activeTimer) {
+    const firstPlaying = state.games.find((g) => g.status === 'Playing');
+    if (firstPlaying) {
+      startGameTimer(firstPlaying.id);
+    } else {
+      showToast('Start a play timer on any game to open Focus Mode');
+      return;
+    }
+  }
+  renderedFocusCoverKey = '';
+  openModal('focusOverlayBackdrop');
+  renderFocusOverlay();
+}
+
+function playGentleChime(kind = 'break', options = {}) {
+  if (!options.force && state.preferences?.soundChimes === false) return;
+  window.__fmLastChime = { kind, at: Date.now() };
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(528, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.16);
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.48);
+    const notesByKind = {
+      start: [523.25, 659.25, 783.99],
+      break: [528, 660],
+      complete: [523.25, 659.25, 783.99, 1046.5]
+    };
+    const notes = notesByKind[kind] || notesByKind.break;
+    const baseTime = ctx.currentTime + 0.02;
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = baseTime + i * 0.11;
+      const dur = i === notes.length - 1 ? 0.55 : 0.28;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.065, start + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    });
+    setTimeout(() => {
+      ctx.close?.().catch(() => {});
+    }, 1400);
   } catch {
     // Audio optional if blocked by browser autoplay policy
   }
@@ -6917,6 +7553,7 @@ function startGameTimer(gameId) {
     target.updatedAt = Date.now();
   }
 
+  ui.focusNoteDraft = '';
   state.activeTimer = {
     gameId: target.id,
     elapsedMs: 0,
@@ -6926,6 +7563,7 @@ function startGameTimer(gameId) {
   };
   saveState({ trackChange: false });
   syncTimerInterval();
+  playGentleChime('start');
   renderApp();
   showToast(`Started play timer for ${target.title}`);
 }
@@ -6951,6 +7589,8 @@ function discardActiveTimer() {
   if (!state.activeTimer) return;
   const game = state.games.find((g) => g.id === state.activeTimer.gameId);
   state.activeTimer = null;
+  ui.focusNoteDraft = '';
+  closeModal('focusOverlayBackdrop');
   saveState({ trackChange: false });
   syncTimerInterval();
   renderApp();
@@ -6962,6 +7602,7 @@ function openFinishTimerModal() {
   const game = state.games.find((g) => g.id === state.activeTimer.gameId);
   if (!game) {
     state.activeTimer = null;
+    ui.focusNoteDraft = '';
     saveState({ trackChange: false });
     syncTimerInterval();
     renderActiveSessionStrip();
@@ -6976,7 +7617,7 @@ function openFinishTimerModal() {
   if (subtitleEl) subtitleEl.textContent = `${game.title} · Timed ${formatTimerClock(elapsedMs)}`;
   if (hoursInput) hoursInput.value = String(elapsedHours);
   if (progressInput) progressInput.value = String(game.progress || 0);
-  if (noteInput) noteInput.value = '';
+  if (noteInput) noteInput.value = ui.focusNoteDraft || '';
   openModal('timerFinishModalBackdrop');
 }
 
@@ -7122,6 +7763,8 @@ function closeAllModals() {
     'shelfManagerModalBackdrop',
     'csvImportModalBackdrop',
     'syncDiffModalBackdrop',
+    'focusOverlayBackdrop',
+    'releaseModalBackdrop',
     'lightboxBackdrop'
   ].forEach(closeModal);
 }
@@ -8303,6 +8946,46 @@ function getCommandPaletteItems(query) {
         ui.queueExpandedInGames = true;
         renderApp();
       }
+    },
+    {
+      id: 'act-focus-mode',
+      group: 'Actions',
+      title: 'Open Now Playing Focus Mode',
+      subtitle: state.activeTimer ? 'Expand live timer, goals & session notes' : 'Start timer on active game in full-glass focus view',
+      badge: 'Focus',
+      keywords: 'focus now playing timer chime overlay break',
+      run: () => openFocusOverlay()
+    },
+    {
+      id: 'act-multi-select',
+      group: 'Actions',
+      title: ui.selectMode ? 'Exit Multi-Select Mode' : 'Select Multiple Games (Batch Edit)',
+      subtitle: 'Bulk change status, shelves, tags, or delete cards',
+      badge: 'Bulk',
+      keywords: 'select multiple bulk batch status shelf tag',
+      run: () => {
+        if (ui.tab !== 'games' && ui.tab !== 'library') ui.tab = 'library';
+        if (ui.tab === 'library') ui.librarySubView = 'collection';
+        toggleSelectMode(!ui.selectMode);
+      }
+    },
+    {
+      id: 'act-add-release',
+      group: 'Actions',
+      title: 'Add Upcoming Release',
+      subtitle: 'Track launch date countdown and auto-promote to Backlog',
+      badge: 'New',
+      keywords: 'release launch upcoming date countdown calendar',
+      run: () => openReleaseModal(null)
+    },
+    {
+      id: 'act-export-ics',
+      group: 'Actions',
+      title: 'Export Wishlisted Launches (.ics)',
+      subtitle: 'Download calendar file of upcoming wishlisted release dates',
+      badge: 'ICS',
+      keywords: 'ics calendar export launch wishlist dates',
+      run: () => exportWishlistIcs()
     },
     {
       id: 'act-theme',
@@ -9563,6 +10246,228 @@ function wireEvents() {
   if (dom.sessionPauseBtn) dom.sessionPauseBtn.addEventListener('click', toggleTimerPause);
   if (dom.sessionFinishBtn) dom.sessionFinishBtn.addEventListener('click', openFinishTimerModal);
   if (dom.sessionDiscardBtn) dom.sessionDiscardBtn.addEventListener('click', discardActiveTimer);
+  if (dom.sessionFocusBtn) dom.sessionFocusBtn.addEventListener('click', openFocusOverlay);
+  if (dom.sessionStripCover) {
+    dom.sessionStripCover.style.cursor = 'pointer';
+    dom.sessionStripCover.addEventListener('click', openFocusOverlay);
+  }
+  if (dom.sessionStripTitle) {
+    dom.sessionStripTitle.style.cursor = 'pointer';
+    dom.sessionStripTitle.addEventListener('click', openFocusOverlay);
+  }
+
+  // Focus Overlay controls
+  if (dom.focusChimeToggleBtn) {
+    dom.focusChimeToggleBtn.addEventListener('click', () => {
+      const next = !(state.preferences?.soundChimes !== false);
+      state.preferences.soundChimes = next;
+      saveState({ trackChange: false });
+      renderFocusOverlay();
+      showToast(next ? 'Timer chimes enabled' : 'Timer chimes muted');
+    });
+  }
+  if (dom.focusTestChimeBtn) {
+    dom.focusTestChimeBtn.addEventListener('click', () => {
+      playGentleChime('break', { force: true });
+      showToast('Played gentle break chime');
+    });
+  }
+  if (dom.focusPauseBtn) dom.focusPauseBtn.addEventListener('click', toggleTimerPause);
+  if (dom.focusDiscardBtn) dom.focusDiscardBtn.addEventListener('click', discardActiveTimer);
+  if (dom.focusFinishBtn) dom.focusFinishBtn.addEventListener('click', openFinishTimerModal);
+  if (dom.focusLiveNoteInput) {
+    dom.focusLiveNoteInput.addEventListener('input', () => {
+      ui.focusNoteDraft = dom.focusLiveNoteInput.value;
+    });
+  }
+  if (dom.focusProgressRange) {
+    dom.focusProgressRange.addEventListener('input', () => {
+      const val = Number(dom.focusProgressRange.value);
+      dom.focusProgressRange.style.setProperty('--fill', `${val}%`);
+      if (dom.focusProgressReadout) dom.focusProgressReadout.textContent = `${val}%`;
+    });
+    dom.focusProgressRange.addEventListener('change', () => {
+      if (!state.activeTimer) return;
+      const target = state.games.find((g) => g.id === state.activeTimer.gameId);
+      if (!target) return;
+      const val = Math.max(0, Math.min(100, Number(dom.focusProgressRange.value) || 0));
+      pushUndoSnapshot(`Progress update on ${target.title}`);
+      target.progress = val;
+      if (val === 100 && target.status !== 'Completed') {
+        target.status = 'Completed';
+        target.completedAt = Date.now();
+      } else if (val < 100 && target.status === 'Completed') {
+        target.status = 'Playing';
+        target.completedAt = 0;
+      }
+      target.updatedAt = Date.now();
+      saveState();
+      renderApp();
+      renderFocusOverlay();
+    });
+  }
+
+  // Multi-select bulk bar events
+  if (dom.toggleSelectModeBtn) {
+    dom.toggleSelectModeBtn.addEventListener('click', () => toggleSelectMode());
+  }
+  if (dom.bulkSelectAllBtn) {
+    dom.bulkSelectAllBtn.addEventListener('click', () => {
+      const visible = getFilteredGames(ui.tab === 'games');
+      ui.selectedGameIds = visible.map((g) => g.id);
+      ui.selectMode = true;
+      renderApp();
+    });
+  }
+  if (dom.bulkClearBtn) {
+    dom.bulkClearBtn.addEventListener('click', () => toggleSelectMode(false));
+  }
+  if (dom.bulkApplyStatusBtn) {
+    dom.bulkApplyStatusBtn.addEventListener('click', () => {
+      const nextStatus = dom.bulkStatusSelect?.value;
+      if (!nextStatus || ui.selectedGameIds.length === 0) return;
+      const selectedSet = new Set(ui.selectedGameIds);
+      const targets = state.games.filter((g) => selectedSet.has(g.id));
+      if (targets.length === 0) return;
+      pushUndoSnapshot(`Batch set ${targets.length} games to ${nextStatus}`);
+      const now = Date.now();
+      targets.forEach((g) => {
+        g.status = nextStatus;
+        if (nextStatus === 'Completed') {
+          g.progress = 100;
+          g.completedAt = now;
+        } else {
+          g.completedAt = 0;
+        }
+        g.updatedAt = now;
+      });
+      dom.bulkStatusSelect.value = '';
+      saveState();
+      renderApp();
+      showUndoToast(`Updated ${targets.length} ${targets.length === 1 ? 'game' : 'games'} to ${nextStatus}`);
+    });
+  }
+  if (dom.bulkApplyShelfBtn) {
+    dom.bulkApplyShelfBtn.addEventListener('click', () => {
+      const shelfId = dom.bulkShelfSelect?.value;
+      const shelf = getShelves().find((s) => s.id === shelfId);
+      if (!shelf || ui.selectedGameIds.length === 0) return;
+      const selectedSet = new Set(ui.selectedGameIds);
+      const targets = state.games.filter((g) => selectedSet.has(g.id));
+      if (targets.length === 0) return;
+      pushUndoSnapshot(`Add ${targets.length} games to ${shelf.name}`);
+      const now = Date.now();
+      targets.forEach((g) => {
+        const cur = Array.isArray(g.shelfIds) ? g.shelfIds : [];
+        if (!cur.includes(shelf.id)) g.shelfIds = [...cur, shelf.id];
+        g.updatedAt = now;
+      });
+      dom.bulkShelfSelect.value = '';
+      saveState();
+      renderApp();
+      showUndoToast(`Added ${targets.length} ${targets.length === 1 ? 'game' : 'games'} to "${shelf.name}"`);
+    });
+  }
+  if (dom.bulkApplyTagBtn) {
+    dom.bulkApplyTagBtn.addEventListener('click', () => {
+      const raw = dom.bulkTagInput?.value || '';
+      const newTags = parseTagInputValue(raw);
+      if (newTags.length === 0 || ui.selectedGameIds.length === 0) return;
+      const selectedSet = new Set(ui.selectedGameIds);
+      const targets = state.games.filter((g) => selectedSet.has(g.id));
+      if (targets.length === 0) return;
+      pushUndoSnapshot(`Tag ${targets.length} games`);
+      const now = Date.now();
+      targets.forEach((g) => {
+        g.tags = normalizeTagsList([...(g.tags || []), ...newTags]);
+        g.updatedAt = now;
+      });
+      dom.bulkTagInput.value = '';
+      saveState();
+      renderApp();
+      showUndoToast(`Tagged ${targets.length} ${targets.length === 1 ? 'game' : 'games'} with #${newTags[0]}`);
+    });
+  }
+  if (dom.bulkDeleteBtn) {
+    dom.bulkDeleteBtn.addEventListener('click', () => {
+      pruneSelectedGameIds();
+      const count = ui.selectedGameIds.length;
+      if (count === 0) return;
+      document.getElementById('confirmModalTitle').textContent = `Delete ${count} Selected ${count === 1 ? 'Game' : 'Games'}`;
+      document.getElementById('confirmModalCopy').textContent = `Remove ${count} selected ${count === 1 ? 'game' : 'games'} from your tracker? You can undo right after deleting.`;
+      document.getElementById('confirmActionBtn').textContent = 'Delete Selected';
+      ui.confirmCallback = () => {
+        const delSet = new Set(ui.selectedGameIds);
+        pushUndoSnapshot(`Delete ${count} selected games`);
+        state.games = state.games.filter((g) => !delSet.has(g.id));
+        if (Array.isArray(state.preferences.playQueue)) {
+          state.preferences.playQueue = state.preferences.playQueue.filter((id) => !delSet.has(id));
+        }
+        if (state.activeTimer && delSet.has(state.activeTimer.gameId)) {
+          state.activeTimer = null;
+          ui.focusNoteDraft = '';
+          closeModal('focusOverlayBackdrop');
+          syncTimerInterval();
+        }
+        ui.selectedGameIds = [];
+        ui.selectMode = false;
+        saveState();
+        renderApp();
+        showUndoToast(`Deleted ${count} ${count === 1 ? 'game' : 'games'}`);
+      };
+      openModal('confirmModalBackdrop');
+    });
+  }
+
+  // Custom Release Form
+  const releaseForm = document.getElementById('releaseForm');
+  if (releaseForm) {
+    releaseForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('releaseIdInput').value;
+      const titleInput = document.getElementById('releaseTitleInput');
+      const titleErr = document.getElementById('releaseTitleError');
+      const title = titleInput.value.trim();
+      if (!title) {
+        titleErr.hidden = false;
+        titleInput.focus();
+        return;
+      }
+      titleErr.hidden = true;
+
+      const normalized = normalizeRelease({
+        id: id || undefined,
+        title,
+        platform: document.getElementById('releasePlatformInput').value,
+        genre: document.getElementById('releaseGenreInput').value.trim() || 'Adventure',
+        releaseDate: document.getElementById('releaseDateInput').value,
+        coverId: document.getElementById('releaseCoverInput').value,
+        description: document.getElementById('releaseDescInput').value.trim()
+      });
+      if (!normalized) return;
+
+      if (!Array.isArray(state.customReleases)) state.customReleases = [];
+      if (id) {
+        const idx = state.customReleases.findIndex((r) => r.id === id);
+        if (idx >= 0) state.customReleases[idx] = normalized;
+        else state.customReleases.unshift(normalized);
+      } else {
+        state.customReleases.unshift(normalized);
+        if (!state.wishlistedReleaseIds.includes(normalized.id)) {
+          state.wishlistedReleaseIds.push(normalized.id);
+        }
+      }
+
+      ui.tab = 'new';
+      const promoted = promoteReleasedWishlistedTitles({ notify: true, skipSave: true });
+      saveState({ trackChange: false });
+      closeModal('releaseModalBackdrop');
+      renderApp();
+      if (!promoted.includes(normalized.title)) {
+        showToast(id ? `Updated ${normalized.title}` : `Added ${normalized.title} to New & Upcoming`);
+      }
+    });
+  }
 
   if (dom.viewModeToggle) {
     dom.viewModeToggle.querySelectorAll('[data-view-mode]').forEach((btn) => {
@@ -9587,9 +10492,11 @@ function wireEvents() {
       const game = state.games.find((g) => g.id === state.activeTimer.gameId);
       if (!game) {
         state.activeTimer = null;
+        ui.focusNoteDraft = '';
         saveState({ trackChange: false });
         syncTimerInterval();
         closeModal('timerFinishModalBackdrop');
+        closeModal('focusOverlayBackdrop');
         renderApp();
         return;
       }
@@ -9621,9 +10528,12 @@ function wireEvents() {
       game.updatedAt = Date.now();
 
       state.activeTimer = null;
+      ui.focusNoteDraft = '';
       syncTimerInterval();
       saveState();
       closeModal('timerFinishModalBackdrop');
+      closeModal('focusOverlayBackdrop');
+      playGentleChime('complete');
       renderApp();
       showUndoToast(`Logged +${formatHoursLabel(hoursVal)} for ${game.title}`);
     });
@@ -10525,4 +11435,5 @@ wireEvents();
 syncTimerInterval();
 initPwaAndConnectivity();
 initMultiTabSync();
+promoteReleasedWishlistedTitles({ notify: true });
 renderApp();

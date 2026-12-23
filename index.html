@@ -224,6 +224,7 @@
             </div>
           </div>
           <div class="session-strip-right">
+            <button type="button" class="btn btn-secondary btn-sm session-focus-btn" id="sessionFocusBtn" aria-label="Open Now Playing focus mode" title="Open Now Playing Focus Mode">Focus</button>
             <button type="button" class="session-alerts-btn" id="sessionAlertsBtn" aria-label="Timer break alert interval" title="Cycle break reminders (30m, 45m, 60m, Off)">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
@@ -357,6 +358,7 @@
                 </svg>
               </button>
             </div>
+            <button type="button" class="btn btn-secondary btn-sm select-mode-btn" id="toggleSelectModeBtn" aria-pressed="false" title="Select multiple games for batch editing">Select</button>
           </div>
         </section>
 
@@ -1190,6 +1192,160 @@
           <button type="button" class="btn btn-primary" id="diffApplyMergeBtn" disabled>Merge Selected</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Contextual Multi-Select Bulk Action Bar -->
+  <div class="bulk-action-bar" id="bulkActionBar" hidden role="region" aria-label="Batch game actions">
+    <div class="bulk-bar-head">
+      <strong class="bulk-count-badge" id="bulkSelectedCount">0 selected</strong>
+      <div class="bulk-select-links">
+        <button type="button" class="link-btn-inline" id="bulkSelectAllBtn">All visible</button>
+        <button type="button" class="link-btn-inline" id="bulkClearBtn">Clear</button>
+      </div>
+    </div>
+    <div class="bulk-bar-controls">
+      <div class="bulk-control-group">
+        <select id="bulkStatusSelect" aria-label="Batch status">
+          <option value="">Set status…</option>
+          <option value="Playing">Playing</option>
+          <option value="Completed">Completed</option>
+          <option value="Paused">Paused</option>
+          <option value="Backlog">Backlog</option>
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm" id="bulkApplyStatusBtn">Apply</button>
+      </div>
+      <div class="bulk-control-group">
+        <select id="bulkShelfSelect" aria-label="Add to custom shelf"></select>
+        <button type="button" class="btn btn-secondary btn-sm" id="bulkApplyShelfBtn">+ Shelf</button>
+      </div>
+      <div class="bulk-control-group">
+        <input type="text" id="bulkTagInput" maxlength="24" placeholder="Add tag…" aria-label="Batch add tag" />
+        <button type="button" class="btn btn-secondary btn-sm" id="bulkApplyTagBtn">+ Tag</button>
+      </div>
+      <button type="button" class="btn btn-danger-ghost btn-sm" id="bulkDeleteBtn">Delete</button>
+    </div>
+  </div>
+
+  <!-- Now Playing Full-Glass Focus Overlay -->
+  <div class="modal-backdrop focus-overlay-backdrop" id="focusOverlayBackdrop" hidden>
+    <div class="focus-overlay-panel" role="dialog" aria-modal="true" aria-labelledby="focusGameTitle">
+      <div class="focus-overlay-top">
+        <div class="focus-status-pill" id="focusStatusPill">
+          <span class="session-live-dot" id="focusLiveDot" aria-hidden="true"></span>
+          <span id="focusStatusText">NOW PLAYING</span>
+        </div>
+        <div class="focus-top-controls">
+          <button type="button" class="btn btn-secondary btn-sm" id="focusChimeToggleBtn" aria-pressed="true">Chimes: On</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="focusTestChimeBtn" title="Test gentle chime">Test Chime</button>
+          <button type="button" class="icon-btn" data-close-modal="focusOverlayBackdrop" aria-label="Minimize focus mode">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="focus-hero-row">
+        <div class="focus-game-cover" id="focusGameCover"></div>
+        <div class="focus-game-copy">
+          <h2 id="focusGameTitle">Game Title</h2>
+          <p class="focus-game-meta" id="focusGameMeta">Platform · Genre</p>
+          <time class="focus-clock-display" id="focusClockDisplay">00:00:00</time>
+          <p class="focus-break-meta" id="focusBreakMeta">Break chime every 45m</p>
+        </div>
+      </div>
+
+      <div class="focus-interactive-grid">
+        <section class="focus-subcard" aria-label="Session progress and quick note">
+          <div class="focus-subcard-head">
+            <span>Completion Progress</span>
+            <strong id="focusProgressReadout">0%</strong>
+          </div>
+          <input type="range" id="focusProgressRange" class="glass-range" min="0" max="100" value="0" aria-label="Session completion progress" />
+          <label class="focus-note-field">
+            <span>Live Session Scratchpad (auto-fills Finish &amp; Log)</span>
+            <input type="text" id="focusLiveNoteInput" maxlength="160" placeholder="Jot down current quest, build, or milestone..." />
+          </label>
+        </section>
+
+        <section class="focus-subcard" aria-label="Game checklist goals">
+          <div class="focus-subcard-head">
+            <span>Active Goals Checklist</span>
+            <span id="focusChecklistCount">0/0</span>
+          </div>
+          <div class="focus-checklist-host" id="focusChecklistHost"></div>
+        </section>
+      </div>
+
+      <div class="focus-overlay-footer">
+        <button type="button" class="btn btn-danger-ghost" id="focusDiscardBtn">Discard Session</button>
+        <div class="focus-footer-right">
+          <button type="button" class="btn btn-secondary" id="focusPauseBtn">Pause</button>
+          <button type="button" class="btn btn-primary" id="focusFinishBtn">Finish &amp; Log</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Upcoming Release Modal -->
+  <div class="modal-backdrop" id="releaseModalBackdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="releaseModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="releaseModalTitle">Add Upcoming Release</h2>
+          <p class="modal-subtitle">Track custom launch dates with countdowns and automatic Backlog promotion.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="releaseModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="releaseForm" class="modal-form" novalidate>
+        <input type="hidden" id="releaseIdInput" />
+        <div class="form-grid">
+          <label class="form-field form-field--full">
+            <span>Game Title</span>
+            <input type="text" id="releaseTitleInput" maxlength="80" placeholder="e.g. Clair Obscur: Expedition 33" required />
+            <small class="field-error" id="releaseTitleError" hidden>Please enter a release title.</small>
+          </label>
+          <label class="form-field">
+            <span>Platform</span>
+            <select id="releasePlatformInput">
+              <option value="PS5">PS5</option>
+              <option value="PC">PC</option>
+              <option value="Xbox">Xbox</option>
+              <option value="Switch">Switch</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>Genre</span>
+            <input type="text" id="releaseGenreInput" maxlength="40" placeholder="e.g. Turn-Based RPG" />
+          </label>
+          <label class="form-field">
+            <span>Launch Date</span>
+            <input type="date" id="releaseDateInput" />
+          </label>
+          <label class="form-field">
+            <span>Cover Theme</span>
+            <select id="releaseCoverInput">
+              <option value="cover-cyan">Ocean Teal</option>
+              <option value="cover-indigo">Night Indigo</option>
+              <option value="cover-emerald">Forest Mint</option>
+              <option value="cover-amber">Horizon Amber</option>
+            </select>
+          </label>
+          <label class="form-field form-field--full">
+            <span>Notes / Launch Expectations</span>
+            <textarea id="releaseDescInput" rows="2" maxlength="180" placeholder="Edition details, co-op plans, or why it's on your radar..."></textarea>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="releaseModalBackdrop">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="releaseSaveBtn">Save Release</button>
+        </div>
+      </form>
     </div>
   </div>
 
