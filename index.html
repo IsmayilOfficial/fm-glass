@@ -57,6 +57,11 @@
             <p class="user-bio" id="sidebarUserBio">Focusing on story-driven adventures and weekend co-op.</p>
           </button>
 
+          <button type="button" class="sidebar-badges-strip" id="sidebarBadgesBtn" aria-label="View unlocked achievements and badges">
+            <span class="sidebar-badges-icons" id="sidebarBadgesIcons" aria-hidden="true"></span>
+            <span class="sidebar-badges-label" id="sidebarBadgesLabel">0 / 12 Badges</span>
+          </button>
+
           <nav class="links" aria-label="Primary navigation">
             <button type="button" class="link" data-tab="streams">
               <img src="./images/twitch.png" alt="" referrerpolicy="no-referrer" />
@@ -684,6 +689,18 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Achievement Unlock Popup -->
+  <div class="achievement-toast-region" aria-live="polite" aria-atomic="true">
+    <button type="button" class="achievement-toast" id="achievementToast" hidden>
+      <span class="achievement-toast-emblem" id="achievementToastEmblem" aria-hidden="true"></span>
+      <span class="achievement-toast-copy">
+        <span class="achievement-toast-kicker">Achievement Unlocked</span>
+        <strong id="achievementToastTitle"></strong>
+        <span class="achievement-toast-desc" id="achievementToastDesc"></span>
+      </span>
+    </button>
   </div>
 
   <!-- Toast Notification -->

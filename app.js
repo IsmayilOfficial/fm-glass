@@ -166,6 +166,23 @@ const RELEASES_DATA = [
   }
 ];
 
+const ACHIEVEMENTS_CATALOG = [
+  { id: 'hours-10', title: 'First Spark', description: 'Log 10 total hours', category: 'hours', tier: 'bronze', icon: 'spark', targetHours: 10, targetCompleted: 0 },
+  { id: 'hours-25', title: 'Steady Player', description: 'Log 25 total hours', category: 'hours', tier: 'bronze', icon: 'clock', targetHours: 25, targetCompleted: 0 },
+  { id: 'hours-50', title: 'Dedicated Gamer', description: 'Log 50 total hours', category: 'hours', tier: 'silver', icon: 'flame', targetHours: 50, targetCompleted: 0 },
+  { id: 'hours-100', title: 'Centurion', description: 'Log 100 total hours', category: 'hours', tier: 'silver', icon: 'shield', targetHours: 100, targetCompleted: 0 },
+  { id: 'hours-250', title: 'Marathoner', description: 'Log 250 total hours', category: 'hours', tier: 'gold', icon: 'bolt', targetHours: 250, targetCompleted: 0 },
+  { id: 'hours-500', title: 'Legend of Time', description: 'Log 500 total hours', category: 'hours', tier: 'platinum', icon: 'crown', targetHours: 500, targetCompleted: 0 },
+  { id: 'done-1', title: 'Credits Rolled', description: 'Complete 1 game', category: 'completed', tier: 'bronze', icon: 'check', targetHours: 0, targetCompleted: 1 },
+  { id: 'done-3', title: 'Finisher', description: 'Complete 3 games', category: 'completed', tier: 'silver', icon: 'flag', targetHours: 0, targetCompleted: 3 },
+  { id: 'done-5', title: 'Trophy Hunter', description: 'Complete 5 games', category: 'completed', tier: 'gold', icon: 'trophy', targetHours: 0, targetCompleted: 5 },
+  { id: 'done-10', title: 'Completionist', description: 'Complete 10 games', category: 'completed', tier: 'gold', icon: 'medal', targetHours: 0, targetCompleted: 10 },
+  { id: 'done-20', title: 'Hall of Fame', description: 'Complete 20 games', category: 'completed', tier: 'platinum', icon: 'star', targetHours: 0, targetCompleted: 20 },
+  { id: 'master-100-5', title: 'Grandmaster', description: '100+ hours & 5 completed', category: 'combo', tier: 'platinum', icon: 'gem', targetHours: 100, targetCompleted: 5 }
+];
+
+const TIER_RANK = { bronze: 1, silver: 2, gold: 3, platinum: 4 };
+
 function createDefaultState() {
   const now = Date.now();
   return {
@@ -190,6 +207,9 @@ function createDefaultState() {
       lastBackupAt: 0,
       backupReminderDismissedAt: 0,
       changesSinceBackup: 0
+    },
+    achievements: {
+      unlocked: {}
     },
     games: [
       {
@@ -426,6 +446,56 @@ function normalizeGame(raw) {
   };
 }
 
+function normalizeAchievements(raw) {
+  const unlocked = {};
+  const validIds = new Set(ACHIEVEMENTS_CATALOG.map((b) => b.id));
+  if (raw && typeof raw === 'object' && raw.unlocked && typeof raw.unlocked === 'object') {
+    Object.entries(raw.unlocked).forEach(([id, ts]) => {
+      if (validIds.has(id) && Number(ts) > 0) {
+        unlocked[id] = Number(ts);
+      }
+    });
+  }
+  return { unlocked };
+}
+
+function getAchievementMetrics() {
+  const totalHours = Math.round(
+    state.games.reduce((sum, g) => sum + Number(g.hours || 0), 0) * 10
+  ) / 10;
+  const completedCount = state.games.filter((g) => g.status === 'Completed').length;
+  return { totalHours, completedCount };
+}
+
+function meetsAchievement(badge, metrics) {
+  const hoursOk = badge.targetHours <= 0 || metrics.totalHours >= badge.targetHours;
+  const completedOk = badge.targetCompleted <= 0 || metrics.completedCount >= badge.targetCompleted;
+  return hoursOk && completedOk;
+}
+
+function evaluateAchievements(options = {}) {
+  const notify = Boolean(options.notify);
+  if (!state.achievements || typeof state.achievements !== 'object') {
+    state.achievements = { unlocked: {} };
+  }
+  if (!state.achievements.unlocked || typeof state.achievements.unlocked !== 'object') {
+    state.achievements.unlocked = {};
+  }
+  const metrics = getAchievementMetrics();
+  const newlyUnlocked = [];
+  const now = Date.now();
+  ACHIEVEMENTS_CATALOG.forEach((badge) => {
+    if (!state.achievements.unlocked[badge.id] && meetsAchievement(badge, metrics)) {
+      state.achievements.unlocked[badge.id] = now;
+      newlyUnlocked.push(badge);
+    }
+  });
+  if (notify && newlyUnlocked.length > 0) {
+    newlyUnlocked.forEach((badge) => queueAchievementPopup(badge));
+  }
+  return newlyUnlocked;
+}
+
 function normalizeState(raw) {
   const defaults = createDefaultState();
   const rawTheme = raw?.preferences?.theme;
@@ -445,6 +515,7 @@ function normalizeState(raw) {
       backupReminderDismissedAt: Number(raw?.preferences?.backupReminderDismissedAt) || 0,
       changesSinceBackup: Math.max(0, Number(raw?.preferences?.changesSinceBackup) || 0)
     },
+    achievements: normalizeAchievements(raw?.achievements),
     games: Array.isArray(raw?.games) ? raw.games.map(normalizeGame) : defaults.games,
     followedStreamIds: Array.isArray(raw?.followedStreamIds)
       ? raw.followedStreamIds.filter((id) => typeof id === 'string')
@@ -466,6 +537,9 @@ function loadState() {
 }
 
 let state = loadState();
+// Silently backfill already-earned badges on first load or migration so users aren't spammed
+evaluateAchievements({ notify: false });
+
 let ui = {
   tab: 'games',
   search: '',
@@ -473,6 +547,7 @@ let ui = {
   statusFilter: 'All',
   releaseFilter: 'All',
   streamFilter: 'All',
+  achievementFilter: 'All',
   sortBy: 'recent',
   selectedCoverId: 'assassins',
   pendingCustomCover: '',
@@ -488,12 +563,16 @@ let ui = {
   activeStreamId: null,
   confirmCallback: null,
   lastDeletedGame: null,
-  toastTimer: null
+  toastTimer: null,
+  achievementQueue: [],
+  achievementToastTimer: null,
+  achievementToastActive: false
 };
 
 function saveState(options = {}) {
   if (!options.isBackupAction && options.trackChange !== false) {
     state.preferences.changesSinceBackup = (state.preferences.changesSinceBackup || 0) + 1;
+    evaluateAchievements({ notify: !options.silentAchievements });
   }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -848,6 +927,13 @@ const dom = {
   sortWrap: document.getElementById('sortWrap'),
   sortSelect: document.getElementById('sortSelect'),
   contentArea: document.getElementById('contentArea'),
+  sidebarBadgesBtn: document.getElementById('sidebarBadgesBtn'),
+  sidebarBadgesIcons: document.getElementById('sidebarBadgesIcons'),
+  sidebarBadgesLabel: document.getElementById('sidebarBadgesLabel'),
+  achievementToast: document.getElementById('achievementToast'),
+  achievementToastEmblem: document.getElementById('achievementToastEmblem'),
+  achievementToastTitle: document.getElementById('achievementToastTitle'),
+  achievementToastDesc: document.getElementById('achievementToastDesc'),
   toast: document.getElementById('toast'),
   toastMessage: document.getElementById('toastMessage'),
   toastActionBtn: document.getElementById('toastActionBtn')
@@ -908,6 +994,28 @@ function renderSidebar() {
   dom.proBtn.classList.toggle('is-pro-active', isPro);
   dom.proCardTitle.textContent = isPro ? 'Pro Member active' : 'Join Pro for free games.';
   dom.proCardSubtitle.textContent = isPro ? 'Manage plan & perks' : 'View membership plans';
+
+  const unlockedEntries = ACHIEVEMENTS_CATALOG
+    .filter((b) => Boolean(state.achievements?.unlocked?.[b.id]))
+    .sort((a, b) => (TIER_RANK[b.tier] || 0) - (TIER_RANK[a.tier] || 0) || (b.targetHours + b.targetCompleted) - (a.targetHours + a.targetCompleted));
+
+  dom.sidebarBadgesLabel.textContent = `${unlockedEntries.length} / ${ACHIEVEMENTS_CATALOG.length} Badges`;
+  if (unlockedEntries.length === 0) {
+    const emptyDot = document.createElement('span');
+    emptyDot.className = 'sidebar-badge-dot sidebar-badge-dot--locked';
+    emptyDot.append(createBadgeIconSvg('trophy', 12));
+    dom.sidebarBadgesIcons.replaceChildren(emptyDot);
+  } else {
+    dom.sidebarBadgesIcons.replaceChildren(
+      ...unlockedEntries.slice(0, 4).map((b) => {
+        const dot = document.createElement('span');
+        dot.className = `sidebar-badge-dot tier--${b.tier}`;
+        dot.title = b.title;
+        dot.append(createBadgeIconSvg(b.icon, 12));
+        return dot;
+      })
+    );
+  }
 
   renderAppearanceControls();
 
@@ -2032,7 +2140,240 @@ function renderStatsView() {
   bottomGrid.append(genrePanel, ratedPanel);
   wrap.append(bottomGrid);
 
+  // Achievements & Badges Panel
+  wrap.append(buildAchievementsPanel());
+
   dom.contentArea.replaceChildren(wrap);
+}
+
+function createBadgeIconSvg(iconName, size = 20) {
+  return makeSvgElement(size, size, '0 0 24 24', (svg, ns) => {
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+
+    const pathsByIcon = {
+      spark: ['M12 2v4', 'M12 18v4', 'M4.93 4.93l2.83 2.83', 'M16.24 16.24l2.83 2.83', 'M2 12h4', 'M18 12h4', 'M4.93 19.07l2.83-2.83', 'M16.24 7.76l2.83-2.83'],
+      clock: ['M12 6v6l4 2'],
+      flame: ['M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2.5 1.5-4.5 2.5-6 .5 1.5 1.5 2 2.5 2 .5-2 0-5 0-7z'],
+      shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'M9 12l2 2 4-4'],
+      bolt: ['M13 2L3 14h9l-1 8 10-12h-9l1-8z'],
+      crown: ['M3 18h18l-2-10-4.5 4L12 5l-2.5 7L5 8l-2 10z', 'M3 21h18'],
+      check: ['M20 6L9 17l-5-5'],
+      flag: ['M4 22V4', 'M4 4h11l-2 5 2 5H4'],
+      trophy: ['M6 9H4.5a2.5 2.5 0 0 1 0-5H6', 'M18 9h1.5a2.5 2.5 0 0 0 0-5H18', 'M6 4h12v6a6 6 0 0 1-12 0V4z', 'M12 16v5', 'M8 21h8'],
+      medal: ['M12 8v-5', 'M8 3h8', 'M9 14l2 2 4-4'],
+      star: ['M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z'],
+      gem: ['M6 3h12l4 6-10 12L2 9l4-6z', 'M2 9h20', 'M12 21L8 9l4-6 4 6-4 12z']
+    };
+
+    if (iconName === 'clock') {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', '12');
+      c.setAttribute('cy', '12');
+      c.setAttribute('r', '9');
+      svg.append(c);
+    } else if (iconName === 'medal') {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', '12');
+      c.setAttribute('cy', '14');
+      c.setAttribute('r', '6');
+      svg.append(c);
+    }
+
+    (pathsByIcon[iconName] || pathsByIcon.trophy).forEach((d) => {
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    });
+  });
+}
+
+function buildAchievementsPanel() {
+  const metrics = getAchievementMetrics();
+  const unlockedMap = state.achievements?.unlocked || {};
+  const unlockedCount = ACHIEVEMENTS_CATALOG.filter((b) => Boolean(unlockedMap[b.id])).length;
+  const totalCount = ACHIEVEMENTS_CATALOG.length;
+
+  const panel = document.createElement('section');
+  panel.className = 'stats-panel achievements-panel';
+  panel.id = 'achievementsPanel';
+
+  const head = document.createElement('div');
+  head.className = 'stats-panel-head';
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'achievements-title-wrap';
+  const title = document.createElement('h2');
+  title.textContent = 'Achievements & Badges';
+  const meta = document.createElement('span');
+  meta.className = 'stats-panel-meta';
+  meta.textContent = `${unlockedCount} of ${totalCount} unlocked`;
+  titleWrap.append(title, meta);
+
+  const filterRow = document.createElement('div');
+  filterRow.className = 'filter-group achievements-filters';
+  filterRow.setAttribute('role', 'group');
+  filterRow.setAttribute('aria-label', 'Filter achievements');
+  ['All', 'Unlocked', 'Locked', 'Hours', 'Completed'].forEach((label) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-btn${ui.achievementFilter === label ? ' is-active' : ''}`;
+    btn.textContent = label;
+    btn.setAttribute('aria-pressed', String(ui.achievementFilter === label));
+    btn.addEventListener('click', () => {
+      ui.achievementFilter = label;
+      renderStatsView();
+    });
+    filterRow.append(btn);
+  });
+
+  head.append(titleWrap, filterRow);
+
+  const overallTrack = document.createElement('div');
+  overallTrack.className = 'meter-track achievements-overall-track';
+  const overallFill = document.createElement('div');
+  overallFill.className = 'meter-fill';
+  overallFill.style.width = `${totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0}%`;
+  overallTrack.append(overallFill);
+
+  const filtered = ACHIEVEMENTS_CATALOG.filter((badge) => {
+    const isUnlocked = Boolean(unlockedMap[badge.id]);
+    if (ui.achievementFilter === 'Unlocked') return isUnlocked;
+    if (ui.achievementFilter === 'Locked') return !isUnlocked;
+    if (ui.achievementFilter === 'Hours') return badge.category === 'hours' || badge.category === 'combo';
+    if (ui.achievementFilter === 'Completed') return badge.category === 'completed' || badge.category === 'combo';
+    return true;
+  });
+
+  const grid = document.createElement('div');
+  grid.className = 'badge-grid';
+
+  if (filtered.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'helper-text';
+    empty.textContent = 'No badges match this filter yet. Keep playing to unlock more.';
+    panel.append(head, overallTrack, empty);
+    return panel;
+  }
+
+  filtered.forEach((badge) => {
+    const unlockedAt = unlockedMap[badge.id] || 0;
+    const isUnlocked = unlockedAt > 0;
+
+    const card = document.createElement('article');
+    card.className = `badge-card${isUnlocked ? ' is-unlocked' : ' is-locked'} tier--${badge.tier}`;
+
+    const emblem = document.createElement('div');
+    emblem.className = `badge-emblem${isUnlocked ? ' is-unlocked' : ''} tier--${badge.tier}`;
+    emblem.append(createBadgeIconSvg(badge.icon, 22));
+
+    const body = document.createElement('div');
+    body.className = 'badge-body';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'badge-top-row';
+    const bTitle = document.createElement('h3');
+    bTitle.className = 'badge-title';
+    bTitle.textContent = badge.title;
+    const tierTag = document.createElement('span');
+    tierTag.className = `badge-tier tier--${badge.tier}`;
+    tierTag.textContent = badge.tier.charAt(0).toUpperCase() + badge.tier.slice(1);
+    topRow.append(bTitle, tierTag);
+
+    const desc = document.createElement('p');
+    desc.className = 'badge-desc';
+    desc.textContent = badge.description;
+
+    body.append(topRow, desc);
+
+    if (isUnlocked) {
+      const unlockedLabel = document.createElement('p');
+      unlockedLabel.className = 'badge-status is-unlocked';
+      const dateStr = new Date(unlockedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      unlockedLabel.textContent = `Unlocked ${dateStr}`;
+      body.append(unlockedLabel);
+    } else {
+      let pct = 0;
+      let progressText = '';
+      if (badge.category === 'hours') {
+        pct = Math.min(100, (metrics.totalHours / badge.targetHours) * 100);
+        progressText = `${formatHoursLabel(metrics.totalHours)} / ${badge.targetHours}h`;
+      } else if (badge.category === 'completed') {
+        pct = Math.min(100, (metrics.completedCount / badge.targetCompleted) * 100);
+        progressText = `${metrics.completedCount} / ${badge.targetCompleted} games`;
+      } else {
+        const hPct = Math.min(1, metrics.totalHours / badge.targetHours);
+        const cPct = Math.min(1, metrics.completedCount / badge.targetCompleted);
+        pct = Math.min(100, ((hPct + cPct) / 2) * 100);
+        progressText = `${formatHoursLabel(metrics.totalHours)} / ${badge.targetHours}h · ${metrics.completedCount} / ${badge.targetCompleted} done`;
+      }
+
+      const pTrack = document.createElement('div');
+      pTrack.className = 'meter-track badge-progress-track';
+      const pFill = document.createElement('div');
+      pFill.className = 'meter-fill';
+      pFill.style.width = `${Math.round(pct)}%`;
+      pTrack.append(pFill);
+
+      const pLabel = document.createElement('p');
+      pLabel.className = 'badge-status';
+      pLabel.textContent = progressText;
+      body.append(pTrack, pLabel);
+    }
+
+    card.append(emblem, body);
+    grid.append(card);
+  });
+
+  panel.append(head, overallTrack, grid);
+  return panel;
+}
+
+function queueAchievementPopup(badge) {
+  if (!ui.achievementQueue) ui.achievementQueue = [];
+  ui.achievementQueue.push(badge);
+  if (!ui.achievementToastActive) {
+    showNextAchievementPopup();
+  }
+}
+
+function showNextAchievementPopup() {
+  if (!ui.achievementQueue || ui.achievementQueue.length === 0) {
+    ui.achievementToastActive = false;
+    dom.achievementToast.hidden = true;
+    return;
+  }
+  ui.achievementToastActive = true;
+  const badge = ui.achievementQueue.shift();
+  dom.achievementToast.className = `achievement-toast tier--${badge.tier}`;
+  dom.achievementToastEmblem.className = `achievement-toast-emblem badge-emblem is-unlocked tier--${badge.tier}`;
+  dom.achievementToastEmblem.replaceChildren(createBadgeIconSvg(badge.icon, 20));
+  dom.achievementToastTitle.textContent = badge.title;
+  dom.achievementToastDesc.textContent = badge.description;
+  dom.achievementToast.hidden = false;
+
+  if (ui.achievementToastTimer) clearTimeout(ui.achievementToastTimer);
+  ui.achievementToastTimer = setTimeout(() => {
+    dom.achievementToast.hidden = true;
+    ui.achievementToastTimer = setTimeout(showNextAchievementPopup, 260);
+  }, 4200);
+}
+
+function jumpToAchievements() {
+  if (ui.achievementToastTimer) clearTimeout(ui.achievementToastTimer);
+  dom.achievementToast.hidden = true;
+  ui.achievementToastActive = false;
+  ui.achievementQueue = [];
+  ui.tab = 'stats';
+  closeMobileSidebar();
+  closeAllModals();
+  renderApp();
+  requestAnimationFrame(() => {
+    const el = document.getElementById('achievementsPanel');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 }
 
 function renderApp() {
@@ -2760,6 +3101,8 @@ function openBacklogPicker() {
 // ---------- Event Wiring ----------
 
 function wireEvents() {
+  dom.sidebarBadgesBtn.addEventListener('click', jumpToAchievements);
+  dom.achievementToast.addEventListener('click', jumpToAchievements);
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       ui.tab = btn.dataset.tab;
@@ -3162,7 +3505,7 @@ function wireEvents() {
         ui.streamFilter = 'All';
         ui.releaseFilter = 'All';
         applyAppearance();
-        saveState();
+        saveState({ silentAchievements: true });
         renderApp();
         showToast(`Imported ${state.games.length} games from backup`);
       };
@@ -3189,7 +3532,7 @@ function wireEvents() {
       ui.streamFilter = 'All';
       ui.releaseFilter = 'All';
       applyAppearance();
-      saveState();
+      saveState({ silentAchievements: true });
       renderApp();
       showToast('Demo data restored');
     };
