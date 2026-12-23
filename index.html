@@ -50,6 +50,11 @@
       <!-- Sidebar Dashboard -->
       <aside class="dashboard" id="sidebar">
         <div class="dashboard-top">
+          <button type="button" class="sidebar-collapse-btn" id="sidebarCollapseBtn" aria-label="Collapse sidebar to icon rail" aria-pressed="false" title="Collapse sidebar">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
           <button type="button" class="user-card" id="openProfileBtn" aria-label="Edit profile and avatar">
             <span class="avatar-ring">
               <span id="sidebarAvatarMount" class="avatar-mount avatar-mount--lg"></span>
@@ -201,6 +206,13 @@
             </div>
           </div>
           <div class="session-strip-right">
+            <button type="button" class="session-alerts-btn" id="sessionAlertsBtn" aria-label="Timer break alert interval" title="Cycle break reminders (30m, 45m, 60m, Off)">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <span id="sessionAlertsLabel">45m</span>
+            </button>
             <time class="session-strip-clock" id="sessionStripClock">00:00:00</time>
             <button type="button" class="btn btn-secondary btn-sm" id="sessionPauseBtn">Pause</button>
             <button type="button" class="btn btn-primary btn-sm" id="sessionFinishBtn">Finish &amp; Log</button>
@@ -539,6 +551,17 @@
             <button type="button" class="btn btn-secondary btn-sm" id="exportCsvBtn">Export CSV</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" id="resetDataBtn">Reset Demo Data</button>
           </div>
+          <div class="auto-backup-row">
+            <label class="auto-backup-toggle">
+              <input type="checkbox" id="autoBackupToggle" />
+              <span>Auto-download JSON backups</span>
+            </label>
+            <select id="autoBackupMode" aria-label="Automatic backup schedule">
+              <option value="changes-10">Every 10 edits</option>
+              <option value="changes-20">Every 20 edits</option>
+              <option value="daily">Daily when active</option>
+            </select>
+          </div>
           <p class="helper-text backup-status-text" id="backupStatusText"></p>
         </div>
 
@@ -663,6 +686,7 @@
 
       <div class="modal-tabs" role="tablist" aria-label="Game details view">
         <button type="button" class="modal-tab-btn is-active" role="tab" aria-selected="true" data-history-tab="sessions">Play Sessions</button>
+        <button type="button" class="modal-tab-btn" role="tab" aria-selected="false" data-history-tab="journal" id="historyJournalTabBtn">Journal</button>
         <button type="button" class="modal-tab-btn" role="tab" aria-selected="false" data-history-tab="checklist" id="historyChecklistTabBtn">Checklist</button>
       </div>
 
@@ -700,6 +724,53 @@
           <h3 class="history-list-heading">Recent Sessions</h3>
           <div class="history-list" id="historyList"></div>
         </div>
+      </div>
+
+      <div id="historyJournalPane" class="history-pane" hidden>
+        <form id="journalEntryForm" class="journal-form" novalidate>
+          <div class="journal-form-top">
+            <input
+              type="text"
+              id="journalTitleInput"
+              maxlength="80"
+              placeholder="Headline (e.g. Beat the Valkyrie Queen)"
+              aria-label="Journal entry headline"
+            />
+            <div class="star-rating-input journal-rating-picker" id="journalRatingPicker" role="radiogroup" aria-label="Entry mini rating"></div>
+          </div>
+          <div class="journal-mood-picker" id="journalMoodPicker" role="group" aria-label="Select mood tag"></div>
+          <textarea
+            id="journalNoteInput"
+            rows="3"
+            maxlength="600"
+            placeholder="Write your thoughts, favorite moment, boss strategy, or mini review..."
+            aria-label="Journal reflection or review"
+            required
+          ></textarea>
+          <div class="journal-form-footer">
+            <div class="journal-upload-wrap">
+              <label class="btn btn-secondary btn-sm file-label">
+                <input type="file" id="journalScreenshotInput" accept="image/*" hidden />
+                <span>Add Screenshot</span>
+              </label>
+              <div class="journal-shot-preview" id="journalShotPreview" hidden>
+                <img id="journalShotPreviewImg" alt="Screenshot preview" />
+                <button type="button" class="icon-btn icon-btn--sm" id="clearJournalShotBtn" aria-label="Remove screenshot">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Save Entry</button>
+          </div>
+        </form>
+
+        <div class="journal-filter-row">
+          <div class="filter-group journal-mood-filter" id="journalMoodFilter" role="group" aria-label="Filter journal by mood"></div>
+          <span class="helper-text" id="journalSummaryText">0 entries</span>
+        </div>
+        <div class="journal-list" id="journalList"></div>
       </div>
 
       <div id="historyChecklistPane" class="history-pane" hidden>
@@ -855,6 +926,19 @@
   <div class="offline-pill" id="offlinePill" hidden role="status" aria-live="polite">
     <span class="offline-dot" aria-hidden="true"></span>
     <span>Offline mode · Using cached app data</span>
+  </div>
+
+  <!-- Screenshot Lightbox Modal -->
+  <div class="modal-backdrop lightbox-backdrop" id="lightboxBackdrop" hidden>
+    <div class="lightbox-panel" role="dialog" aria-modal="true" aria-labelledby="lightboxCaption">
+      <button type="button" class="icon-btn lightbox-close-btn" data-close-modal="lightboxBackdrop" aria-label="Close screenshot preview">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+      <img id="lightboxImage" alt="Journal screenshot" />
+      <p class="lightbox-caption" id="lightboxCaption"></p>
+    </div>
   </div>
 
   <!-- Floating Tooltip for D3 Charts -->

@@ -5,6 +5,15 @@ const STATUSES = ['All', 'Playing', 'Completed', 'Paused', 'Backlog'];
 const PRIORITIES = ['High', 'Normal', 'Low'];
 const RELEASE_FILTERS = ['All', 'Upcoming', 'Just Released', 'Wishlisted'];
 const STREAM_FILTERS = ['All', 'Live', 'Following', 'Recorded'];
+const JOURNAL_MOODS = [
+  { id: 'hyped', label: 'Hyped' },
+  { id: 'relaxed', label: 'Relaxed' },
+  { id: 'challenged', label: 'Challenged' },
+  { id: 'focused', label: 'Focused' },
+  { id: 'nostalgic', label: 'Nostalgic' },
+  { id: 'completed', label: 'Completed' }
+];
+const TIMER_ALERT_CYCLE = [45, 60, 30, 0];
 
 const ACCENT_PRESETS = [
   { id: 'cyan', label: 'Cyan Lagoon', swatch: '#14b8a6' },
@@ -336,6 +345,12 @@ function createDefaultState() {
         monthlyCompleted: 2
       },
       shortcuts: { ...DEFAULT_SHORTCUTS },
+      sidebarCollapsed: false,
+      timerAlertMins: 45,
+      autoBackup: {
+        enabled: false,
+        mode: 'changes-10'
+      },
       lastBackupAt: 0,
       backupReminderDismissedAt: 0,
       changesSinceBackup: 0
@@ -377,6 +392,17 @@ function createDefaultState() {
             progress: 62,
             note: 'Explored river raids and upgraded dual axes.',
             createdAt: now - 1000 * 60 * 60 * 26
+          }
+        ],
+        journal: [
+          {
+            id: 'jrn-val-1',
+            title: 'Siege of Sciropescire',
+            mood: 'hyped',
+            rating: 4,
+            note: 'Best castle assault in the story so far — dual axes feel unstoppable after the rune upgrades.',
+            screenshotDataUrl: '',
+            createdAt: now - 1000 * 60 * 60 * 22
           }
         ],
         completedAt: 0,
@@ -560,6 +586,9 @@ function normalizeGame(raw) {
   const checklist = Array.isArray(raw?.checklist)
     ? raw.checklist.map(normalizeChecklistItem).filter(Boolean)
     : [];
+  const journal = Array.isArray(raw?.journal)
+    ? raw.journal.map(normalizeJournalEntry).filter(Boolean)
+    : [];
   const completedAt = Number(raw?.completedAt) || (status === 'Completed' ? Number(raw?.updatedAt) || Date.now() : 0);
   return {
     id: typeof raw?.id === 'string' && raw.id ? raw.id : `game-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -575,9 +604,30 @@ function normalizeGame(raw) {
     customCoverDataUrl,
     notes: typeof raw?.notes === 'string' ? raw.notes.slice(0, 240) : '',
     checklist,
+    journal,
     sessions,
     completedAt,
     updatedAt: Number(raw?.updatedAt) || Date.now()
+  };
+}
+
+function normalizeJournalEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 600) : '';
+  const screenshotDataUrl =
+    typeof raw.screenshotDataUrl === 'string' && raw.screenshotDataUrl.startsWith('data:image/')
+      ? raw.screenshotDataUrl
+      : '';
+  if (!note && !screenshotDataUrl) return null;
+  const mood = JOURNAL_MOODS.some((m) => m.id === raw.mood) ? raw.mood : 'focused';
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : `jrn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 80) : '',
+    mood,
+    rating: Math.max(0, Math.min(5, Math.round(Number(raw.rating) || 0))),
+    note,
+    screenshotDataUrl,
+    createdAt: Number(raw.createdAt) || Date.now()
   };
 }
 
@@ -641,7 +691,8 @@ function normalizeActiveTimer(raw, games) {
     gameId: raw.gameId,
     elapsedMs,
     startedAt,
-    isRunning
+    isRunning,
+    lastAlertMilestoneMins: Math.max(0, Number(raw.lastAlertMilestoneMins) || 0)
   };
 }
 
@@ -663,6 +714,16 @@ function normalizeState(raw) {
         monthlyCompleted: Math.max(1, Math.min(100, Math.round(Number(rawGoals?.monthlyCompleted) || 2)))
       },
       shortcuts: normalizeShortcuts(raw?.preferences?.shortcuts),
+      sidebarCollapsed: Boolean(raw?.preferences?.sidebarCollapsed),
+      timerAlertMins: TIMER_ALERT_CYCLE.includes(Number(raw?.preferences?.timerAlertMins))
+        ? Number(raw.preferences.timerAlertMins)
+        : 45,
+      autoBackup: {
+        enabled: Boolean(raw?.preferences?.autoBackup?.enabled),
+        mode: ['changes-10', 'changes-20', 'daily'].includes(raw?.preferences?.autoBackup?.mode)
+          ? raw.preferences.autoBackup.mode
+          : 'changes-10'
+      },
       lastBackupAt: Number(raw?.preferences?.lastBackupAt) || 0,
       backupReminderDismissedAt: Number(raw?.preferences?.backupReminderDismissedAt) || 0,
       changesSinceBackup: Math.max(0, Number(raw?.preferences?.changesSinceBackup) || 0)
@@ -718,6 +779,10 @@ let ui = {
   modalGameRating: 0,
   historyGameId: null,
   historyTab: 'sessions',
+  journalMood: 'focused',
+  journalRating: 0,
+  journalMoodFilter: 'All',
+  pendingJournalShot: '',
   quickAddOpen: false,
   editingGoals: false,
   recordingShortcutId: null,
@@ -731,6 +796,37 @@ let ui = {
   achievementToastActive: false
 };
 
+function maybeTriggerAutoBackup() {
+  const cfg = state.preferences?.autoBackup;
+  if (!cfg || !cfg.enabled) return;
+  const changes = state.preferences.changesSinceBackup || 0;
+  const last = state.preferences.lastBackupAt || 0;
+  const DAY = 1000 * 60 * 60 * 24;
+  let due = false;
+  if (cfg.mode === 'changes-10' && changes >= 10) due = true;
+  else if (cfg.mode === 'changes-20' && changes >= 20) due = true;
+  else if (cfg.mode === 'daily' && changes > 0 && Date.now() - last >= DAY) due = true;
+  if (!due) return;
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  state.preferences.lastBackupAt = Date.now();
+  state.preferences.changesSinceBackup = 0;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fm-glass-auto-backup-${stamp}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Auto-backup downloaded');
+    renderBackupBanner();
+  } catch {
+    // Keep silent if browser blocks background download
+  }
+}
+
 function saveState(options = {}) {
   if (!options.isBackupAction && options.trackChange !== false) {
     state.preferences.changesSinceBackup = (state.preferences.changesSinceBackup || 0) + 1;
@@ -740,6 +836,10 @@ function saveState(options = {}) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
     showToast('Browser storage is full. Try removing custom uploaded images.');
+    return;
+  }
+  if (!options.isBackupAction && options.trackChange !== false) {
+    maybeTriggerAutoBackup();
   }
 }
 
@@ -1125,6 +1225,10 @@ const dom = {
   installAppBtn: document.getElementById('installAppBtn'),
   installAppLabel: document.getElementById('installAppLabel'),
   offlinePill: document.getElementById('offlinePill'),
+  sidebarCollapseBtn: document.getElementById('sidebarCollapseBtn'),
+  glassShell: document.querySelector('.glass'),
+  sessionAlertsBtn: document.getElementById('sessionAlertsBtn'),
+  sessionAlertsLabel: document.getElementById('sessionAlertsLabel'),
   toast: document.getElementById('toast'),
   toastMessage: document.getElementById('toastMessage'),
   toastActionBtn: document.getElementById('toastActionBtn')
@@ -1133,6 +1237,15 @@ const dom = {
 function applyAppearance() {
   document.documentElement.dataset.theme = state.preferences.theme === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.accent = state.preferences.accent || 'cyan';
+  const collapsed = Boolean(state.preferences.sidebarCollapsed);
+  if (dom.glassShell) {
+    dom.glassShell.classList.toggle('is-sidebar-collapsed', collapsed);
+  }
+  if (dom.sidebarCollapseBtn) {
+    dom.sidebarCollapseBtn.setAttribute('aria-pressed', String(collapsed));
+    dom.sidebarCollapseBtn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar to icon rail');
+    dom.sidebarCollapseBtn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  }
 }
 
 function renderAppearanceControls() {
@@ -1455,6 +1568,9 @@ function buildGameCard(game) {
   if (Array.isArray(game.checklist) && game.checklist.length > 0) {
     const done = game.checklist.filter((item) => item.done).length;
     parts.push(`${done}/${game.checklist.length} goals`);
+  }
+  if (Array.isArray(game.journal) && game.journal.length > 0) {
+    parts.push(`${game.journal.length} ${game.journal.length === 1 ? 'entry' : 'entries'}`);
   }
   meta.textContent = parts.join(' · ');
 
@@ -3979,9 +4095,61 @@ function renderActiveSessionStrip() {
     dom.sessionPauseBtn.textContent = timer.isRunning ? 'Pause' : 'Resume';
   }
 
+  if (dom.sessionAlertsBtn && dom.sessionAlertsLabel) {
+    const mins = Number(state.preferences.timerAlertMins) || 0;
+    dom.sessionAlertsLabel.textContent = mins > 0 ? `${mins}m` : 'Off';
+    dom.sessionAlertsBtn.classList.toggle('is-muted', mins === 0);
+  }
+
+  // Gentle timer break & milestone alerts
+  if (timer.isRunning) {
+    const breakEveryMins = Number(state.preferences.timerAlertMins) || 0;
+    const elapsedMins = Math.floor(elapsedMs / 60000);
+    if (breakEveryMins > 0 && elapsedMins >= breakEveryMins) {
+      const milestone = Math.floor(elapsedMins / breakEveryMins) * breakEveryMins;
+      if (milestone > (timer.lastAlertMilestoneMins || 0)) {
+        timer.lastAlertMilestoneMins = milestone;
+        saveState({ trackChange: false });
+        playGentleChime();
+        const label = milestone >= 60 && milestone % 60 === 0
+          ? `${milestone / 60}h`
+          : `${milestone}m`;
+        showToast(
+          `Playing ${game.title} for ${label} — time for a quick stretch?`,
+          'Take a Break',
+          () => {
+            if (state.activeTimer?.isRunning) toggleTimerPause();
+          }
+        );
+      }
+    }
+  }
+
   document.title = timer.isRunning
     ? `▶ ${clockText} · FM Glass`
     : `❚❚ ${clockText} · FM Glass`;
+}
+
+function playGentleChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(528, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.16);
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.48);
+  } catch {
+    // Audio optional if blocked by browser autoplay policy
+  }
 }
 
 function syncTimerInterval() {
@@ -4019,7 +4187,8 @@ function startGameTimer(gameId) {
     gameId: target.id,
     elapsedMs: 0,
     startedAt: Date.now(),
-    isRunning: true
+    isRunning: true,
+    lastAlertMilestoneMins: 0
   };
   saveState({ trackChange: false });
   syncTimerInterval();
@@ -4202,7 +4371,8 @@ function closeAllModals() {
     'backlogPickerModalBackdrop',
     'shortcutsModalBackdrop',
     'timerFinishModalBackdrop',
-    'iosInstallModalBackdrop'
+    'iosInstallModalBackdrop',
+    'lightboxBackdrop'
   ].forEach(closeModal);
 }
 
@@ -4418,9 +4588,25 @@ function openProfileModal() {
   document.getElementById('profileBioInput').value = state.profile.bio || '';
   document.getElementById('profileNameError').hidden = true;
   const lastBackup = state.preferences.lastBackupAt;
-  document.getElementById('backupStatusText').textContent = lastBackup
+  const autoCfg = state.preferences.autoBackup || { enabled: false, mode: 'changes-10' };
+  const autoToggle = document.getElementById('autoBackupToggle');
+  const autoMode = document.getElementById('autoBackupMode');
+  if (autoToggle) autoToggle.checked = Boolean(autoCfg.enabled);
+  if (autoMode) autoMode.value = autoCfg.mode || 'changes-10';
+  let statusMsg = lastBackup
     ? `Last exported: ${formatSessionDate(lastBackup)}`
     : 'No backup exported yet — stored locally in your browser.';
+  if (autoCfg.enabled) {
+    const changes = state.preferences.changesSinceBackup || 0;
+    if (autoCfg.mode === 'daily') {
+      statusMsg += ' · Auto-backup: daily when active';
+    } else {
+      const target = autoCfg.mode === 'changes-20' ? 20 : 10;
+      const left = Math.max(0, target - changes);
+      statusMsg += ` · Next auto-backup in ${left} ${left === 1 ? 'edit' : 'edits'}`;
+    }
+  }
+  document.getElementById('backupStatusText').textContent = statusMsg;
   ui.selectedAvatarId = state.profile.avatarId;
   ui.pendingCustomAvatar = state.profile.customAvatarDataUrl || '';
   renderAvatarPicker();
@@ -4658,6 +4844,186 @@ function renderChecklistPane(game) {
   );
 }
 
+function renderJournalMoodPicker() {
+  const host = document.getElementById('journalMoodPicker');
+  if (!host) return;
+  host.replaceChildren(
+    ...JOURNAL_MOODS.map((m) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = ui.journalMood === m.id;
+      btn.className = `mood-tag-btn mood--${m.id}${active ? ' is-active' : ''}`;
+      btn.textContent = m.label;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.addEventListener('click', () => {
+        ui.journalMood = m.id;
+        renderJournalMoodPicker();
+      });
+      return btn;
+    })
+  );
+}
+
+function renderJournalShotPreview() {
+  const wrap = document.getElementById('journalShotPreview');
+  const img = document.getElementById('journalShotPreviewImg');
+  if (!wrap || !img) return;
+  if (ui.pendingJournalShot) {
+    img.src = ui.pendingJournalShot;
+    wrap.hidden = false;
+  } else {
+    img.removeAttribute('src');
+    wrap.hidden = true;
+  }
+}
+
+function openLightbox(src, caption) {
+  const img = document.getElementById('lightboxImage');
+  const cap = document.getElementById('lightboxCaption');
+  if (!img || !cap) return;
+  img.src = src;
+  cap.textContent = caption || '';
+  openModal('lightboxBackdrop');
+}
+
+function renderJournalPane(game) {
+  const allEntries = Array.isArray(game.journal) ? game.journal : [];
+  const tabBtn = document.getElementById('historyJournalTabBtn');
+  if (tabBtn) {
+    tabBtn.textContent = allEntries.length > 0 ? `Journal (${allEntries.length})` : 'Journal';
+  }
+
+  renderJournalMoodPicker();
+  const ratingHost = document.getElementById('journalRatingPicker');
+  if (ratingHost) {
+    renderStarPicker(ratingHost, ui.journalRating || 0, (next) => {
+      ui.journalRating = next;
+      renderJournalPane(game);
+    });
+  }
+  renderJournalShotPreview();
+
+  const filterHost = document.getElementById('journalMoodFilter');
+  if (filterHost) {
+    const moodChoices = [{ id: 'All', label: 'All' }, ...JOURNAL_MOODS.filter((m) => allEntries.some((e) => e.mood === m.id))];
+    filterHost.replaceChildren(
+      ...moodChoices.map((m) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const active = ui.journalMoodFilter === m.id;
+        btn.className = `filter-btn${active ? ' is-active' : ''}`;
+        btn.textContent = m.label;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.addEventListener('click', () => {
+          ui.journalMoodFilter = m.id;
+          renderJournalPane(game);
+        });
+        return btn;
+      })
+    );
+  }
+
+  const filtered = allEntries
+    .filter((e) => ui.journalMoodFilter === 'All' || e.mood === ui.journalMoodFilter)
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  const sumEl = document.getElementById('journalSummaryText');
+  if (sumEl) {
+    sumEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`;
+  }
+
+  const listEl = document.getElementById('journalList');
+  if (!listEl) return;
+  if (filtered.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'history-empty';
+    empty.textContent = allEntries.length === 0
+      ? 'Capture highlights, mood tags, mini reviews, or screenshots from your playthrough.'
+      : 'No journal entries match this mood filter.';
+    listEl.replaceChildren(empty);
+    return;
+  }
+
+  listEl.replaceChildren(
+    ...filtered.map((entry) => {
+      const moodMeta = JOURNAL_MOODS.find((m) => m.id === entry.mood) || { id: 'focused', label: 'Focused' };
+      const card = document.createElement('article');
+      card.className = 'journal-entry-card';
+
+      const head = document.createElement('div');
+      head.className = 'journal-entry-head';
+      const headLeft = document.createElement('div');
+      headLeft.className = 'journal-entry-meta';
+
+      const pill = document.createElement('span');
+      pill.className = `mood-chip mood--${moodMeta.id}`;
+      pill.textContent = moodMeta.label;
+      headLeft.append(pill);
+
+      if (entry.rating > 0) {
+        const stars = document.createElement('span');
+        stars.className = 'journal-entry-rating';
+        stars.textContent = `★ ${entry.rating}/5`;
+        headLeft.append(stars);
+      }
+
+      const dateEl = document.createElement('span');
+      dateEl.className = 'history-item-date';
+      dateEl.textContent = formatSessionDate(entry.createdAt);
+      headLeft.append(dateEl);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'icon-btn icon-btn--danger';
+      delBtn.title = 'Delete journal entry';
+      delBtn.setAttribute('aria-label', 'Delete journal entry');
+      delBtn.append(createIconSvg('trash'));
+      delBtn.addEventListener('click', () => {
+        game.journal = (game.journal || []).filter((j) => j.id !== entry.id);
+        game.updatedAt = Date.now();
+        saveState();
+        renderJournalPane(game);
+        renderApp();
+        showToast('Journal entry deleted');
+      });
+
+      head.append(headLeft, delBtn);
+      card.append(head);
+
+      if (entry.title) {
+        const h3 = document.createElement('h4');
+        h3.className = 'journal-entry-title';
+        h3.textContent = entry.title;
+        card.append(h3);
+      }
+
+      if (entry.note) {
+        const p = document.createElement('p');
+        p.className = 'journal-entry-note';
+        p.textContent = entry.note;
+        card.append(p);
+      }
+
+      if (entry.screenshotDataUrl) {
+        const shotBtn = document.createElement('button');
+        shotBtn.type = 'button';
+        shotBtn.className = 'journal-entry-shot';
+        shotBtn.setAttribute('aria-label', `Expand screenshot for ${entry.title || game.title}`);
+        const img = document.createElement('img');
+        img.src = entry.screenshotDataUrl;
+        img.alt = entry.title || `${game.title} screenshot`;
+        shotBtn.append(img);
+        shotBtn.addEventListener('click', () => {
+          openLightbox(entry.screenshotDataUrl, entry.title || `${game.title} · ${moodMeta.label}`);
+        });
+        card.append(shotBtn);
+      }
+
+      return card;
+    })
+  );
+}
+
 function syncHistoryModalTabs() {
   document.querySelectorAll('[data-history-tab]').forEach((btn) => {
     const active = btn.dataset.historyTab === ui.historyTab;
@@ -4665,19 +5031,32 @@ function syncHistoryModalTabs() {
     btn.setAttribute('aria-selected', String(active));
   });
   document.getElementById('historySessionsPane').hidden = ui.historyTab !== 'sessions';
+  const journalPane = document.getElementById('historyJournalPane');
+  if (journalPane) journalPane.hidden = ui.historyTab !== 'journal';
   document.getElementById('historyChecklistPane').hidden = ui.historyTab !== 'checklist';
 }
 
 function openHistoryModal(gameId, initialTab = 'sessions') {
   ui.historyGameId = gameId;
   ui.historyTab = initialTab;
+  ui.journalMood = 'focused';
+  ui.journalRating = 0;
+  ui.journalMoodFilter = 'All';
+  ui.pendingJournalShot = '';
   document.getElementById('sessionHoursInput').value = '1';
   document.getElementById('sessionNoteInput').value = '';
   document.getElementById('checklistItemInput').value = '';
+  const jTitle = document.getElementById('journalTitleInput');
+  const jNote = document.getElementById('journalNoteInput');
+  if (jTitle) jTitle.value = '';
+  if (jNote) jNote.value = '';
   syncHistoryModalTabs();
   renderHistoryModal();
   const game = state.games.find((g) => g.id === gameId);
-  if (game) renderChecklistPane(game);
+  if (game) {
+    renderJournalPane(game);
+    renderChecklistPane(game);
+  }
   openModal('historyModalBackdrop');
 }
 
@@ -4911,6 +5290,25 @@ function wireEvents() {
   dom.closeQuickAddBtn.addEventListener('click', () => toggleQuickAddBar(false));
   dom.addGameBtn.addEventListener('click', () => openGameModal(null));
   document.getElementById('openShortcutsBtn').addEventListener('click', openShortcutsModal);
+  if (dom.sidebarCollapseBtn) {
+    dom.sidebarCollapseBtn.addEventListener('click', () => {
+      state.preferences.sidebarCollapsed = !state.preferences.sidebarCollapsed;
+      applyAppearance();
+      saveState({ trackChange: false });
+    });
+  }
+  if (dom.sessionAlertsBtn) {
+    dom.sessionAlertsBtn.addEventListener('click', () => {
+      const cur = Number(state.preferences.timerAlertMins) || 0;
+      const idx = TIMER_ALERT_CYCLE.indexOf(cur);
+      const next = TIMER_ALERT_CYCLE[(idx + 1) % TIMER_ALERT_CYCLE.length];
+      state.preferences.timerAlertMins = next;
+      if (state.activeTimer) state.activeTimer.lastAlertMilestoneMins = 0;
+      saveState({ trackChange: false });
+      renderActiveSessionStrip();
+      showToast(next > 0 ? `Break reminders set to every ${next} minutes` : 'Timer break reminders turned off');
+    });
+  }
   if (dom.sessionPauseBtn) dom.sessionPauseBtn.addEventListener('click', toggleTimerPause);
   if (dom.sessionFinishBtn) dom.sessionFinishBtn.addEventListener('click', openFinishTimerModal);
   if (dom.sessionDiscardBtn) dom.sessionDiscardBtn.addEventListener('click', discardActiveTimer);
@@ -5029,8 +5427,71 @@ function wireEvents() {
       syncHistoryModalTabs();
       const game = state.games.find((g) => g.id === ui.historyGameId);
       if (game && ui.historyTab === 'checklist') renderChecklistPane(game);
+      if (game && ui.historyTab === 'journal') renderJournalPane(game);
     });
   });
+
+  const journalShotInput = document.getElementById('journalScreenshotInput');
+  if (journalShotInput) {
+    journalShotInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        ui.pendingJournalShot = await resizeImageFileToDataUrl(file, 480);
+        renderJournalShotPreview();
+        showToast('Screenshot attached');
+      } catch (err) {
+        showToast(err.message || 'Could not attach screenshot');
+      }
+    });
+  }
+
+  const clearShotBtn = document.getElementById('clearJournalShotBtn');
+  if (clearShotBtn) {
+    clearShotBtn.addEventListener('click', () => {
+      ui.pendingJournalShot = '';
+      renderJournalShotPreview();
+    });
+  }
+
+  const journalForm = document.getElementById('journalEntryForm');
+  if (journalForm) {
+    journalForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const game = state.games.find((g) => g.id === ui.historyGameId);
+      if (!game) return;
+      const titleInput = document.getElementById('journalTitleInput');
+      const noteInput = document.getElementById('journalNoteInput');
+      const titleVal = titleInput.value.trim();
+      const noteVal = noteInput.value.trim();
+      if (!noteVal && !ui.pendingJournalShot) {
+        noteInput.focus();
+        showToast('Write a note or attach a screenshot first');
+        return;
+      }
+      if (!Array.isArray(game.journal)) game.journal = [];
+      game.journal.unshift({
+        id: `jrn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: titleVal,
+        mood: ui.journalMood || 'focused',
+        rating: ui.journalRating || 0,
+        note: noteVal,
+        screenshotDataUrl: ui.pendingJournalShot || '',
+        createdAt: Date.now()
+      });
+      game.updatedAt = Date.now();
+      titleInput.value = '';
+      noteInput.value = '';
+      ui.pendingJournalShot = '';
+      ui.journalRating = 0;
+      ui.journalMoodFilter = 'All';
+      saveState();
+      renderJournalPane(game);
+      renderApp();
+      showToast('Journal entry saved');
+    });
+  }
 
   document.getElementById('checklistAddForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -5324,11 +5785,15 @@ function wireEvents() {
     state.profile.bio = document.getElementById('profileBioInput').value.trim();
     state.profile.avatarId = ui.selectedAvatarId;
     state.profile.customAvatarDataUrl = ui.pendingCustomAvatar;
+    state.preferences.autoBackup = {
+      enabled: Boolean(document.getElementById('autoBackupToggle')?.checked),
+      mode: document.getElementById('autoBackupMode')?.value || 'changes-10'
+    };
 
     saveState();
     closeModal('profileModalBackdrop');
     renderApp();
-    showToast('Profile saved');
+    showToast('Profile & backup settings saved');
   });
 
   document.getElementById('importDataInput').addEventListener('change', async (e) => {
