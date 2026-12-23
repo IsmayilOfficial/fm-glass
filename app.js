@@ -342,7 +342,8 @@ function createDefaultState() {
       viewMode: 'list',
       goals: {
         monthlyHours: 25,
-        monthlyCompleted: 2
+        monthlyCompleted: 2,
+        dailyMinutes: 60
       },
       shortcuts: { ...DEFAULT_SHORTCUTS },
       sidebarCollapsed: false,
@@ -711,7 +712,8 @@ function normalizeState(raw) {
       viewMode: rawViewMode === 'grid' ? 'grid' : 'list',
       goals: {
         monthlyHours: Math.max(1, Math.min(500, Math.round(Number(rawGoals?.monthlyHours) || 25))),
-        monthlyCompleted: Math.max(1, Math.min(100, Math.round(Number(rawGoals?.monthlyCompleted) || 2)))
+        monthlyCompleted: Math.max(1, Math.min(100, Math.round(Number(rawGoals?.monthlyCompleted) || 2))),
+        dailyMinutes: Math.max(15, Math.min(720, Math.round(Number(rawGoals?.dailyMinutes) || 60)))
       },
       shortcuts: normalizeShortcuts(raw?.preferences?.shortcuts),
       sidebarCollapsed: Boolean(raw?.preferences?.sidebarCollapsed),
@@ -1189,6 +1191,7 @@ const dom = {
   statCompleted: document.getElementById('statCompleted'),
   statAverage: document.getElementById('statAverage'),
   statHours: document.getElementById('statHours'),
+  dailyStreakWidget: document.getElementById('dailyStreakWidget'),
   searchInput: document.getElementById('searchInput'),
   clearSearchBtn: document.getElementById('clearSearchBtn'),
   primaryFilterGroup: document.getElementById('primaryFilterGroup'),
@@ -2376,6 +2379,350 @@ function computeStreaks(sessions) {
   return { current, longest };
 }
 
+function formatMinutesGoalLabel(mins) {
+  const safe = Math.max(0, Math.round(Number(mins) || 0));
+  if (safe < 60) return `${safe}m`;
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+}
+
+function computeDailyGoalStreak(sessions, dailyMinutes) {
+  const targetMins = Math.max(15, Math.min(720, Math.round(Number(dailyMinutes) || 60)));
+  const dayMinutes = new Map();
+  (sessions || []).forEach((s) => {
+    const key = getDayKey(s.createdAt);
+    const mins = Math.round(Number(s.hours || 0) * 60);
+    dayMinutes.set(key, (dayMinutes.get(key) || 0) + mins);
+  });
+
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const todayKey = getDayKey(today.getTime());
+  const todayMinutes = dayMinutes.get(todayKey) || 0;
+  const todayMet = todayMinutes >= targetMins;
+  const todayPct = Math.min(100, (todayMinutes / targetMins) * 100);
+  const remainingMinutes = Math.max(0, targetMins - todayMinutes);
+
+  const metDays = new Set();
+  dayMinutes.forEach((mins, key) => {
+    if (mins >= targetMins) metDays.add(key);
+  });
+
+  let current = 0;
+  const cursor = new Date(today);
+  if (!todayMet) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (metDays.has(getDayKey(cursor.getTime()))) {
+    current += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  const sortedMetDays = [...metDays].sort();
+  let longest = sortedMetDays.length > 0 ? 1 : 0;
+  let run = 1;
+  for (let i = 1; i < sortedMetDays.length; i += 1) {
+    const prev = new Date(`${sortedMetDays[i - 1]}T12:00:00`);
+    const next = new Date(`${sortedMetDays[i]}T12:00:00`);
+    const diffDays = Math.round((next - prev) / (1000 * 60 * 60 * 24));
+    if (diffDays === 1) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else {
+      run = 1;
+    }
+  }
+
+  const last7 = [];
+  for (let i = 6; i >= 0; i -= 1) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const key = getDayKey(d.getTime());
+    const mins = dayMinutes.get(key) || 0;
+    last7.push({
+      key,
+      shortDay: d.toLocaleDateString(undefined, { weekday: 'narrow' }),
+      dayLabel: d.toLocaleDateString(undefined, { weekday: 'short' }),
+      dateLabel: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      minutes: mins,
+      hours: Math.round((mins / 60) * 10) / 10,
+      pct: Math.min(100, (mins / targetMins) * 100),
+      met: mins >= targetMins,
+      isToday: i === 0
+    });
+  }
+
+  return {
+    dailyMinutes: targetMins,
+    todayMinutes,
+    todayHours: Math.round((todayMinutes / 60) * 10) / 10,
+    todayPct,
+    todayMet,
+    remainingMinutes,
+    current,
+    longest,
+    atRisk: !todayMet && current > 0,
+    last7
+  };
+}
+
+function createFlameIconSvg(size = 18) {
+  return makeSvgElement(size, size, '0 0 24 24', (svg, ns) => {
+    svg.setAttribute('fill', 'currentColor');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute(
+      'd',
+      'M12.5 2.2c.4 2.5-.7 4.6-2.4 6.2-.5-1.1-.8-2.2-.8-3.4-2.5 2-4.3 5.1-4.3 8.4A7 7 0 0 0 12 20.5a7 7 0 0 0 7-7.1c0-3.8-2.2-7.4-6.5-11.2zm-.5 15.8a3.2 3.2 0 0 1-3.2-3.2c0-1.4.8-2.8 2.1-3.8.2 1.2.9 2.1 1.7 2.8.8.7 1.4 1.5 1.4 2.4a2 2 0 0 1-2 1.8z'
+    );
+    svg.append(path);
+  });
+}
+
+function getDailyGoalMinutes() {
+  return Math.max(15, Math.min(720, Math.round(Number(state.preferences?.goals?.dailyMinutes) || 60)));
+}
+
+function adjustDailyGoalMinutes(delta) {
+  const next = Math.max(15, Math.min(720, getDailyGoalMinutes() + delta));
+  state.preferences.goals.dailyMinutes = next;
+  saveState();
+  renderDailyStreakWidget();
+  if (ui.tab === 'stats') renderStatsView();
+  showToast(`Daily goal set to ${formatMinutesGoalLabel(next)}`);
+}
+
+function jumpToDailyStreak() {
+  ui.tab = 'stats';
+  closeMobileSidebar();
+  closeAllModals();
+  renderApp();
+  requestAnimationFrame(() => {
+    const el = document.getElementById('dailyStreakPanel');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+}
+
+function renderDailyStreakWidget() {
+  const host = dom.dailyStreakWidget;
+  if (!host) return;
+  const show = ui.tab === 'games';
+  host.hidden = !show;
+  if (!show) return;
+
+  const streak = computeDailyGoalStreak(getAllSessions(), getDailyGoalMinutes());
+  const stateClass = streak.todayMet
+    ? 'is-met'
+    : streak.atRisk
+      ? 'is-at-risk'
+      : 'is-idle';
+
+  host.className = `daily-streak-strip ${stateClass}`;
+
+  const left = document.createElement('div');
+  left.className = 'streak-strip-left';
+
+  const emblem = document.createElement('span');
+  emblem.className = `streak-flame-badge ${stateClass}`;
+  emblem.append(createFlameIconSvg(18));
+
+  const copy = document.createElement('div');
+  copy.className = 'streak-strip-copy';
+
+  const titleRow = document.createElement('div');
+  titleRow.className = 'streak-strip-title-row';
+
+  const strong = document.createElement('strong');
+  strong.textContent = streak.current === 1 ? '1-day streak' : `${streak.current}-day streak`;
+
+  const pill = document.createElement('span');
+  pill.className = `streak-status-pill ${stateClass}`;
+  pill.textContent = streak.todayMet
+    ? 'Goal hit'
+    : streak.atRisk
+      ? `${formatMinutesGoalLabel(streak.remainingMinutes)} left`
+      : 'Start today';
+
+  titleRow.append(strong, pill);
+
+  const sub = document.createElement('span');
+  sub.className = 'streak-strip-sub';
+  sub.textContent = `${formatMinutesGoalLabel(streak.todayMinutes)} / ${formatMinutesGoalLabel(streak.dailyMinutes)} today · Best ${streak.longest}d`;
+
+  copy.append(titleRow, sub);
+  left.append(emblem, copy);
+
+  const mid = document.createElement('div');
+  mid.className = 'streak-day-dots';
+  mid.setAttribute('aria-label', 'Last 7 days goal progress');
+  streak.last7.forEach((d) => {
+    const dot = document.createElement('span');
+    dot.className = `streak-dot${d.met ? ' is-met' : ''}${d.isToday ? ' is-today' : ''}`;
+    dot.title = `${d.dayLabel}, ${d.dateLabel}: ${formatMinutesGoalLabel(d.minutes)} / ${formatMinutesGoalLabel(streak.dailyMinutes)}${d.met ? ' (Goal met)' : ''}`;
+    dot.textContent = d.shortDay;
+    mid.append(dot);
+  });
+
+  const right = document.createElement('div');
+  right.className = 'streak-strip-right';
+
+  const barWrap = document.createElement('div');
+  barWrap.className = 'streak-mini-bar';
+  barWrap.setAttribute('aria-hidden', 'true');
+  const barFill = document.createElement('span');
+  barFill.className = 'streak-mini-bar-fill';
+  barFill.style.width = `${Math.round(streak.todayPct)}%`;
+  barWrap.append(barFill);
+
+  const viewBtn = document.createElement('button');
+  viewBtn.type = 'button';
+  viewBtn.className = 'btn btn-secondary btn-sm streak-details-btn';
+  viewBtn.textContent = 'Goal';
+  viewBtn.setAttribute('aria-label', 'Open daily playtime goal streak in Stats');
+  viewBtn.addEventListener('click', jumpToDailyStreak);
+
+  right.append(barWrap, viewBtn);
+  host.replaceChildren(left, mid, right);
+}
+
+function buildDailyStreakPanel(streak) {
+  const stateClass = streak.todayMet
+    ? 'is-met'
+    : streak.atRisk
+      ? 'is-at-risk'
+      : 'is-idle';
+
+  const panel = document.createElement('section');
+  panel.className = `stats-panel daily-streak-panel ${stateClass}`;
+  panel.id = 'dailyStreakPanel';
+  panel.setAttribute('aria-label', 'Daily playtime goal streak tracker');
+
+  const head = document.createElement('div');
+  head.className = 'stats-panel-head';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'achievements-title-wrap';
+  const h2 = document.createElement('h2');
+  h2.textContent = 'Daily Goal Streak';
+  const meta = document.createElement('span');
+  meta.className = 'stats-panel-meta';
+  meta.textContent = streak.todayMet
+    ? `Daily target met (${formatMinutesGoalLabel(streak.todayMinutes)} logged today) · Best streak: ${streak.longest}d`
+    : streak.atRisk
+      ? `Log ${formatMinutesGoalLabel(streak.remainingMinutes)} more today to protect your ${streak.current}-day streak`
+      : `Log ${formatMinutesGoalLabel(streak.dailyMinutes)} today to start a new streak · Best: ${streak.longest}d`;
+  titleWrap.append(h2, meta);
+
+  const statusPill = document.createElement('span');
+  statusPill.className = `streak-status-pill ${stateClass}`;
+  statusPill.textContent = streak.todayMet
+    ? 'Goal Hit Today'
+    : streak.atRisk
+      ? 'Streak At Risk'
+      : 'Ready to Start';
+
+  head.append(titleWrap, statusPill);
+
+  const body = document.createElement('div');
+  body.className = 'streak-panel-body';
+
+  // Left: Flame hero + Today ring
+  const hero = document.createElement('div');
+  hero.className = 'streak-hero-cluster';
+
+  const ringBox = document.createElement('div');
+  ringBox.className = 'streak-ring-box';
+  ringBox.append(
+    createProgressRingSvg({
+      size: 98,
+      strokeWidth: 9,
+      pct: streak.todayPct,
+      colorVar: streak.todayMet ? 'var(--goal-complete-ring)' : 'var(--streak-accent)',
+      label: streak.todayMet ? '✓' : `${Math.round(streak.todayPct)}%`,
+      subLabel: 'today',
+      ariaLabel: `Today's daily goal: ${formatMinutesGoalLabel(streak.todayMinutes)} of ${formatMinutesGoalLabel(streak.dailyMinutes)}`
+    })
+  );
+
+  const heroCopy = document.createElement('div');
+  heroCopy.className = 'streak-hero-copy';
+
+  const countLine = document.createElement('div');
+  countLine.className = 'streak-count-line';
+  const flame = document.createElement('span');
+  flame.className = `streak-flame-badge streak-flame-badge--lg ${stateClass}`;
+  flame.append(createFlameIconSvg(20));
+  const countVal = document.createElement('span');
+  countVal.className = 'streak-count-number';
+  countVal.textContent = String(streak.current);
+  const countUnit = document.createElement('span');
+  countUnit.className = 'streak-count-unit';
+  countUnit.textContent = streak.current === 1 ? 'day' : 'days';
+  countLine.append(flame, countVal, countUnit);
+
+  const todayText = document.createElement('p');
+  todayText.className = 'streak-today-detail';
+  todayText.textContent = `${formatMinutesGoalLabel(streak.todayMinutes)} / ${formatMinutesGoalLabel(streak.dailyMinutes)} logged today`;
+
+  const stepper = document.createElement('div');
+  stepper.className = 'goal-stepper';
+  const minusBtn = document.createElement('button');
+  minusBtn.type = 'button';
+  minusBtn.className = 'goal-step-btn';
+  minusBtn.textContent = '−15m';
+  minusBtn.setAttribute('aria-label', 'Decrease daily playtime goal by 15 minutes');
+  minusBtn.addEventListener('click', () => adjustDailyGoalMinutes(-15));
+
+  const targetLbl = document.createElement('span');
+  targetLbl.className = 'goal-step-label';
+  targetLbl.textContent = `${formatMinutesGoalLabel(streak.dailyMinutes)}/day`;
+
+  const plusBtn = document.createElement('button');
+  plusBtn.type = 'button';
+  plusBtn.className = 'goal-step-btn';
+  plusBtn.textContent = '+15m';
+  plusBtn.setAttribute('aria-label', 'Increase daily playtime goal by 15 minutes');
+  plusBtn.addEventListener('click', () => adjustDailyGoalMinutes(15));
+
+  stepper.append(minusBtn, targetLbl, plusBtn);
+  heroCopy.append(countLine, todayText, stepper);
+  hero.append(ringBox, heroCopy);
+
+  // Right: 7-day visual streak tracker
+  const weekGrid = document.createElement('div');
+  weekGrid.className = 'streak-week-grid';
+  weekGrid.setAttribute('aria-label', 'Last 7 days daily goal history');
+
+  streak.last7.forEach((day) => {
+    const col = document.createElement('div');
+    col.className = `streak-day-col${day.met ? ' is-met' : ''}${day.isToday ? ' is-today' : ''}`;
+    col.title = `${day.dayLabel}, ${day.dateLabel}: ${formatMinutesGoalLabel(day.minutes)} / ${formatMinutesGoalLabel(streak.dailyMinutes)}${day.met ? ' (Goal met)' : ''}`;
+
+    const amt = document.createElement('span');
+    amt.className = 'streak-day-amt';
+    amt.textContent = day.minutes > 0 ? formatMinutesGoalLabel(day.minutes) : '—';
+
+    const track = document.createElement('div');
+    track.className = 'streak-day-track';
+    const fill = document.createElement('span');
+    fill.className = 'streak-day-fill';
+    fill.style.height = `${day.minutes > 0 ? Math.max(12, Math.round(day.pct)) : 0}%`;
+    track.append(fill);
+
+    const lbl = document.createElement('span');
+    lbl.className = 'streak-day-lbl';
+    lbl.textContent = day.isToday ? 'Today' : day.dayLabel;
+
+    col.append(amt, track, lbl);
+    weekGrid.append(col);
+  });
+
+  body.append(hero, weekGrid);
+  panel.append(head, body);
+  return panel;
+}
+
 function buildActivityChartSvg(sessions) {
   const days = [];
   const totals = new Map();
@@ -2489,7 +2836,7 @@ function buildActivityChartSvg(sessions) {
 
 function renderStatsView() {
   const sessions = getAllSessions();
-  const streaks = computeStreaks(sessions);
+  const goalStreak = computeDailyGoalStreak(sessions, getDailyGoalMinutes());
   const now = new Date();
   const curMonth = now.getMonth();
   const curYear = now.getFullYear();
@@ -2525,8 +2872,8 @@ function renderStatsView() {
   kpi.className = 'stats-kpi-grid';
   [
     [formatHoursLabel(totalHours), 'Total Hours'],
-    [`${streaks.current}d`, 'Current Streak'],
-    [`${streaks.longest}d`, 'Longest Streak'],
+    [`${goalStreak.current}d`, 'Goal Streak'],
+    [`${goalStreak.longest}d`, 'Best Streak'],
     [avgRating === '—' ? '—' : `★ ${avgRating}`, 'Avg Rating']
   ].forEach(([val, lbl]) => {
     const item = document.createElement('div');
@@ -2541,6 +2888,9 @@ function renderStatsView() {
     kpi.append(item);
   });
   wrap.append(kpi);
+
+  // Daily Goal Streak Counter Panel
+  wrap.append(buildDailyStreakPanel(goalStreak));
 
   // Monthly Goals Panel (Interactive Progress Rings)
   const gStats = getMonthlyGoalStats();
@@ -4337,6 +4687,7 @@ function renderApp() {
   renderSidebar();
   renderBackupBanner();
   renderSummaryStats();
+  renderDailyStreakWidget();
   renderToolbar();
 
   if (ui.tab === 'games') renderGamesView(true);

@@ -5118,6 +5118,393 @@ img {
   }
 }
 
+/* =========================================================
+   Daily Playtime Goal Streak Counter Widgets
+   ========================================================= */
+:root {
+  --streak-accent: #ea580c;
+  --streak-soft-bg: rgba(249, 115, 22, 0.13);
+  --streak-soft-border: rgba(249, 115, 22, 0.34);
+  --streak-met-text: #047857;
+  --streak-met-bg: rgba(16, 185, 129, 0.14);
+  --streak-met-border: rgba(16, 185, 129, 0.34);
+}
+
+:root[data-theme="dark"] {
+  --streak-accent: #fb923c;
+  --streak-soft-bg: rgba(251, 146, 60, 0.18);
+  --streak-soft-border: rgba(251, 146, 60, 0.42);
+  --streak-met-text: #6ee7b7;
+  --streak-met-bg: rgba(52, 211, 153, 0.18);
+  --streak-met-border: rgba(52, 211, 153, 0.42);
+}
+
+/* Compact Games tab strip */
+.daily-streak-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 16px;
+  margin-top: -6px;
+  border-radius: 16px;
+  background: var(--glass-card);
+  border: 1px solid var(--glass-border);
+  border-left: 3px solid var(--control-border);
+  box-shadow: 0 4px 16px rgba(17, 78, 92, 0.06);
+  transition: border-color 180ms var(--ease-out), transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.daily-streak-strip.is-met {
+  border-left-color: var(--goal-complete-ring);
+}
+
+.daily-streak-strip.is-at-risk {
+  border-left-color: var(--streak-accent);
+}
+
+.streak-strip-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.streak-flame-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  border: 1px solid var(--control-border);
+}
+
+.streak-flame-badge.is-met,
+.streak-flame-badge.is-at-risk {
+  background: var(--streak-soft-bg);
+  color: var(--streak-accent);
+  border-color: var(--streak-soft-border);
+}
+
+.streak-flame-badge--lg {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.streak-strip-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.streak-strip-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.streak-strip-title-row strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.streak-strip-sub {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.streak-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  border: 1px solid var(--control-border);
+}
+
+.streak-status-pill.is-met {
+  background: var(--streak-met-bg);
+  color: var(--streak-met-text);
+  border-color: var(--streak-met-border);
+}
+
+.streak-status-pill.is-at-risk {
+  background: var(--streak-soft-bg);
+  color: var(--streak-accent);
+  border-color: var(--streak-soft-border);
+}
+
+.streak-day-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.streak-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  transition: transform 140ms var(--ease-out), background-color 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.streak-dot.is-met {
+  background: var(--goal-complete-ring);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .streak-dot.is-met {
+  color: #042419;
+}
+
+.streak-dot.is-today {
+  box-shadow: 0 0 0 2px var(--accent-border);
+}
+
+.streak-strip-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.streak-mini-bar {
+  width: 72px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--range-track);
+  overflow: hidden;
+}
+
+.streak-mini-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--range-1), var(--range-2));
+  transition: width 260ms var(--ease-out);
+}
+
+.daily-streak-strip.is-met .streak-mini-bar-fill {
+  background: var(--goal-complete-ring);
+}
+
+.streak-details-btn {
+  padding: 5px 11px;
+  font-size: 0.76rem;
+}
+
+/* Expanded Stats Tab Panel */
+.daily-streak-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.streak-panel-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+
+.streak-hero-cluster {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.streak-ring-box {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.streak-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.streak-count-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.streak-count-number {
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.streak-count-unit {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  align-self: flex-end;
+  padding-bottom: 3px;
+}
+
+.streak-today-detail {
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 7-day bar tracker */
+.streak-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 12px 10px;
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+}
+
+.streak-day-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.streak-day-amt {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.streak-day-col.is-met .streak-day-amt {
+  color: var(--streak-met-text);
+}
+
+.streak-day-track {
+  width: 100%;
+  max-width: 24px;
+  height: 54px;
+  border-radius: 8px;
+  background: var(--range-track);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.streak-day-fill {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--streak-accent);
+  transition: height 260ms var(--ease-out);
+}
+
+.streak-day-col.is-met .streak-day-fill {
+  background: var(--goal-complete-ring);
+}
+
+.streak-day-lbl {
+  font-size: 0.69rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.streak-day-col.is-today .streak-day-lbl {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+@media (max-width: 899px) {
+  .daily-streak-strip {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 11px 13px;
+    margin-top: 0;
+  }
+
+  .streak-strip-left {
+    width: 100%;
+    flex: none;
+  }
+
+  .streak-day-dots {
+    gap: 4px;
+  }
+
+  .streak-dot {
+    width: 22px;
+    height: 22px;
+    font-size: 0.62rem;
+  }
+
+  .streak-mini-bar {
+    display: none;
+  }
+
+  .streak-strip-right {
+    margin-left: auto;
+  }
+
+  .streak-panel-body {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .streak-hero-cluster {
+    gap: 14px;
+  }
+
+  .streak-week-grid {
+    gap: 5px;
+    padding: 10px 8px 8px;
+  }
+
+  .streak-day-amt {
+    font-size: 0.6rem;
+  }
+
+  .streak-day-lbl {
+    font-size: 0.62rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
