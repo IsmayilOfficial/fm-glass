@@ -68,6 +68,16 @@
               <span>Games</span>
               <span class="link-count" id="countActive">0</span>
             </button>
+            <button type="button" class="link" data-tab="stats">
+              <svg class="nav-svg-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 20V10" />
+                <path d="M10 20V4" />
+                <path d="M16 20v-7" />
+                <path d="M22 20H2" />
+              </svg>
+              <span>Stats</span>
+              <span class="link-count" id="countStats">0</span>
+            </button>
             <button type="button" class="link" data-tab="new">
               <img src="./images/upcoming.png" alt="" referrerpolicy="no-referrer" />
               <span>New</span>
@@ -89,6 +99,10 @@
             </button>
             <div class="accent-swatches" id="accentSwatches" role="group" aria-label="Accent color preset"></div>
           </div>
+          <button type="button" class="shortcuts-trigger-btn" id="openShortcutsBtn" aria-label="Customize keyboard shortcuts">
+            <span>Keyboard Shortcuts</span>
+            <kbd class="kbd-hint" id="shortcutsKeyHint">?</kbd>
+          </button>
 
           <button type="button" class="pro" id="openProBtn" aria-label="Open membership plans">
             <div class="pro-copy">
@@ -108,6 +122,9 @@
             <p class="header-subtitle" id="viewSubtitle">Track live progress across the games you are playing now.</p>
           </div>
           <div class="header-actions">
+            <button type="button" class="btn btn-secondary" id="toggleQuickAddBtn" title="Toggle quick-add bar">
+              <span>Quick Add</span>
+            </button>
             <button type="button" class="btn btn-secondary" id="pickNextBtn" title="Suggest a game from your backlog">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M16 3h5v5" />
@@ -126,6 +143,18 @@
             </button>
           </div>
         </header>
+
+        <!-- Non-intrusive Backup Reminder Banner -->
+        <section class="backup-banner" id="backupBanner" hidden aria-label="Backup reminder">
+          <div class="backup-banner-copy">
+            <strong id="backupBannerTitle">Back up your library</strong>
+            <span id="backupBannerText">Your tracker data is stored locally in this browser.</span>
+          </div>
+          <div class="backup-banner-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="bannerExportBtn">Export JSON</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="bannerDismissBtn">Remind Later</button>
+          </div>
+        </section>
 
         <!-- Dynamic Summary Strip (unboxed, hairline-separated metrics) -->
         <section class="stats-strip" id="statsStrip" aria-label="Gaming summary">
@@ -147,8 +176,38 @@
           </div>
         </section>
 
+        <!-- Inline Quick-Add Bar -->
+        <form class="quick-add-bar" id="quickAddBar" hidden autocomplete="off" aria-label="Quick add game">
+          <input
+            type="text"
+            id="quickAddTitle"
+            class="quick-add-input"
+            maxlength="80"
+            placeholder="Quick add a game title and press Enter..."
+            aria-label="Quick add game title"
+          />
+          <select id="quickAddPlatform" aria-label="Quick add platform">
+            <option value="PS5">PS5</option>
+            <option value="PC">PC</option>
+            <option value="Xbox">Xbox</option>
+            <option value="Switch">Switch</option>
+          </select>
+          <select id="quickAddStatus" aria-label="Quick add status">
+            <option value="Playing">Playing</option>
+            <option value="Backlog">Backlog</option>
+            <option value="Paused">Paused</option>
+            <option value="Completed">Completed</option>
+          </select>
+          <button type="submit" class="btn btn-primary btn-sm">Add</button>
+          <button type="button" class="icon-btn" id="closeQuickAddBtn" aria-label="Close quick add bar">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </form>
+
         <!-- Toolbar: Search + Dynamic Filters + Sort -->
-        <section class="toolbar" aria-label="Search and filters">
+        <section class="toolbar" id="toolbarSection" aria-label="Search and filters">
           <div class="search-wrap">
             <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
@@ -204,6 +263,15 @@
       <button type="button" class="mobile-nav-btn is-active" data-tab="games" aria-current="page">
         <img src="./images/steam.png" alt="" referrerpolicy="no-referrer" />
         <span>Games</span>
+      </button>
+      <button type="button" class="mobile-nav-btn" data-tab="stats">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 20V10" />
+          <path d="M10 20V4" />
+          <path d="M16 20v-7" />
+          <path d="M22 20H2" />
+        </svg>
+        <span>Stats</span>
       </button>
       <button type="button" class="mobile-nav-btn" data-tab="new">
         <img src="./images/upcoming.png" alt="" referrerpolicy="no-referrer" />
@@ -385,8 +453,10 @@
               <span>Import JSON</span>
             </label>
             <button type="button" class="btn btn-secondary btn-sm" id="exportDataBtn">Export JSON</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="exportCsvBtn">Export CSV</button>
             <button type="button" class="btn btn-danger-ghost btn-sm" id="resetDataBtn">Reset Demo Data</button>
           </div>
+          <p class="helper-text backup-status-text" id="backupStatusText"></p>
         </div>
 
         <div class="modal-footer">
@@ -508,38 +578,85 @@
 
       <div class="history-summary" id="historySummary"></div>
 
-      <form id="sessionLogForm" class="session-form" novalidate>
-        <div class="session-form-head">
-          <h3>Log Play Session</h3>
-          <div class="quick-duration-group" role="group" aria-label="Quick session hours">
-            <button type="button" class="nudge-btn" data-session-hours="0.5">+0.5h</button>
-            <button type="button" class="nudge-btn" data-session-hours="1">+1h</button>
-            <button type="button" class="nudge-btn" data-session-hours="2">+2h</button>
-            <button type="button" class="nudge-btn" data-session-hours="3">+3h</button>
-          </div>
-        </div>
-        <div class="session-form-grid">
-          <label class="form-field">
-            <span>Session Hours</span>
-            <input type="number" id="sessionHoursInput" min="0.5" max="99" step="0.5" value="1" required />
-          </label>
-          <label class="form-field">
-            <span>Progress After (%)</span>
-            <input type="number" id="sessionProgressInput" min="0" max="100" step="1" value="0" />
-          </label>
-          <label class="form-field form-field--full">
-            <span>Session Note</span>
-            <input type="text" id="sessionNoteInput" maxlength="160" placeholder="e.g. Cleared boss fight or co-op chapter" />
-          </label>
-        </div>
-        <div class="session-form-actions">
-          <button type="submit" class="btn btn-primary btn-sm">Log Session</button>
-        </div>
-      </form>
+      <div class="modal-tabs" role="tablist" aria-label="Game details view">
+        <button type="button" class="modal-tab-btn is-active" role="tab" aria-selected="true" data-history-tab="sessions">Play Sessions</button>
+        <button type="button" class="modal-tab-btn" role="tab" aria-selected="false" data-history-tab="checklist" id="historyChecklistTabBtn">Checklist</button>
+      </div>
 
-      <div class="history-list-wrap">
-        <h3 class="history-list-heading">Recent Sessions</h3>
-        <div class="history-list" id="historyList"></div>
+      <div id="historySessionsPane" class="history-pane">
+        <form id="sessionLogForm" class="session-form" novalidate>
+          <div class="session-form-head">
+            <h3>Log Play Session</h3>
+            <div class="quick-duration-group" role="group" aria-label="Quick session hours">
+              <button type="button" class="nudge-btn" data-session-hours="0.5">+0.5h</button>
+              <button type="button" class="nudge-btn" data-session-hours="1">+1h</button>
+              <button type="button" class="nudge-btn" data-session-hours="2">+2h</button>
+              <button type="button" class="nudge-btn" data-session-hours="3">+3h</button>
+            </div>
+          </div>
+          <div class="session-form-grid">
+            <label class="form-field">
+              <span>Session Hours</span>
+              <input type="number" id="sessionHoursInput" min="0.5" max="99" step="0.5" value="1" required />
+            </label>
+            <label class="form-field">
+              <span>Progress After (%)</span>
+              <input type="number" id="sessionProgressInput" min="0" max="100" step="1" value="0" />
+            </label>
+            <label class="form-field form-field--full">
+              <span>Session Note</span>
+              <input type="text" id="sessionNoteInput" maxlength="160" placeholder="e.g. Cleared boss fight or co-op chapter" />
+            </label>
+          </div>
+          <div class="session-form-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Log Session</button>
+          </div>
+        </form>
+
+        <div class="history-list-wrap">
+          <h3 class="history-list-heading">Recent Sessions</h3>
+          <div class="history-list" id="historyList"></div>
+        </div>
+      </div>
+
+      <div id="historyChecklistPane" class="history-pane" hidden>
+        <form id="checklistAddForm" class="checklist-add-form" novalidate autocomplete="off">
+          <input
+            type="text"
+            id="checklistItemInput"
+            maxlength="100"
+            placeholder="Add a quest, boss, or trophy goal..."
+            aria-label="New checklist item"
+          />
+          <button type="submit" class="btn btn-primary btn-sm">Add Goal</button>
+        </form>
+        <div class="checklist-toolbar">
+          <span class="helper-text" id="checklistSummaryText">0 of 0 completed</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="syncProgressFromChecklistBtn">Sync Progress %</button>
+        </div>
+        <div class="checklist-items" id="checklistItems"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div class="modal-backdrop" id="shortcutsModalBackdrop" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="shortcutsModalTitle">Keyboard Shortcuts</h2>
+          <p class="modal-subtitle">Click any key cap to record a custom shortcut. Press Escape to cancel.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="shortcutsModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="shortcuts-list" id="shortcutsList"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" id="resetShortcutsBtn">Reset Defaults</button>
+        <button type="button" class="btn btn-primary" data-close-modal="shortcutsModalBackdrop">Done</button>
       </div>
     </div>
   </div>

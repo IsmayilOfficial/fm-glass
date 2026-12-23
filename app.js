@@ -14,6 +14,34 @@ const ACCENT_PRESETS = [
   { id: 'rose', label: 'Rose Quartz', swatch: '#ec4899' }
 ];
 
+const DEFAULT_SHORTCUTS = {
+  search: '/',
+  quickAdd: 'q',
+  newGame: 'n',
+  pickNext: 'p',
+  toggleTheme: 't',
+  tabStreams: '1',
+  tabGames: '2',
+  tabStats: '3',
+  tabNew: '4',
+  tabLibrary: '5',
+  showShortcuts: '?'
+};
+
+const SHORTCUT_META = [
+  { id: 'search', label: 'Focus search bar' },
+  { id: 'quickAdd', label: 'Toggle quick-add bar' },
+  { id: 'newGame', label: 'Open Add Game modal' },
+  { id: 'pickNext', label: 'Pick next backlog game' },
+  { id: 'toggleTheme', label: 'Toggle Dark / Light Glass' },
+  { id: 'tabStreams', label: 'Open Streams tab' },
+  { id: 'tabGames', label: 'Open Active Games tab' },
+  { id: 'tabStats', label: 'Open Stats tab' },
+  { id: 'tabNew', label: 'Open New & Upcoming tab' },
+  { id: 'tabLibrary', label: 'Open Library tab' },
+  { id: 'showShortcuts', label: 'Open Keyboard Shortcuts' }
+];
+
 const PRESET_COVERS = [
   { id: 'assassins', label: 'Valhalla', type: 'img', src: './images/assassins.png' },
   { id: 'spiderman', label: 'Spider-Man', type: 'img', src: './images/spiderman.png' },
@@ -153,7 +181,15 @@ function createDefaultState() {
     },
     preferences: {
       theme: 'light',
-      accent: 'cyan'
+      accent: 'cyan',
+      goals: {
+        monthlyHours: 25,
+        monthlyCompleted: 2
+      },
+      shortcuts: { ...DEFAULT_SHORTCUTS },
+      lastBackupAt: 0,
+      backupReminderDismissedAt: 0,
+      changesSinceBackup: 0
     },
     games: [
       {
@@ -169,6 +205,11 @@ function createDefaultState() {
         coverId: 'assassins',
         customCoverDataUrl: '',
         notes: 'Halfway through the Sciropescire arc.',
+        checklist: [
+          { id: 'chk-val-1', text: 'Complete Norway prologue', done: true },
+          { id: 'chk-val-2', text: 'Finish Sciropescire arc', done: true },
+          { id: 'chk-val-3', text: 'Defeat all Zealots in England', done: false }
+        ],
         sessions: [
           {
             id: 'ses-val-2',
@@ -185,6 +226,7 @@ function createDefaultState() {
             createdAt: now - 1000 * 60 * 60 * 26
           }
         ],
+        completedAt: 0,
         updatedAt: now - 1000 * 60 * 35
       },
       {
@@ -200,6 +242,10 @@ function createDefaultState() {
         coverId: 'spiderman',
         customCoverDataUrl: '',
         notes: 'Cleaning up Roxxon labs before the final mission.',
+        checklist: [
+          { id: 'chk-spm-1', text: 'Clear all Underground hideouts', done: true },
+          { id: 'chk-spm-2', text: 'Clear Roxxon labs', done: false }
+        ],
         sessions: [
           {
             id: 'ses-spm-1',
@@ -209,6 +255,7 @@ function createDefaultState() {
             createdAt: now - 1000 * 60 * 120
           }
         ],
+        completedAt: 0,
         updatedAt: now - 1000 * 60 * 120
       },
       {
@@ -224,15 +271,20 @@ function createDefaultState() {
         coverId: 'sackboy',
         customCoverDataUrl: '',
         notes: 'Weekend co-op run with Sam.',
+        checklist: [
+          { id: 'chk-sb-1', text: 'Collect all Dreamer Orbs in World 2', done: true },
+          { id: 'chk-sb-2', text: 'Ace the Crablantis boss stage', done: false }
+        ],
         sessions: [
           {
             id: 'ses-sb-1',
             hours: 2,
             progress: 42,
             note: 'Co-op levels in The Kingdom of Crablantis.',
-            createdAt: now - 1000 * 60 * 240
+            createdAt: now - 1000 * 60 * 60 * 50
           }
         ],
+        completedAt: 0,
         updatedAt: now - 1000 * 60 * 240
       },
       {
@@ -248,15 +300,20 @@ function createDefaultState() {
         coverId: 'cover-cyan',
         customCoverDataUrl: '',
         notes: 'Cleared 16 Heat with Shield of Chaos.',
+        checklist: [
+          { id: 'chk-had-1', text: 'Escape the Underworld 10 times', done: true },
+          { id: 'chk-had-2', text: 'Clear 16 Heat run', done: true }
+        ],
         sessions: [
           {
             id: 'ses-had-1',
             hours: 1,
             progress: 100,
             note: 'Final 16 Heat clear against Hades.',
-            createdAt: now - 1000 * 60 * 60 * 18
+            createdAt: now - 1000 * 60 * 60 * 74
           }
         ],
+        completedAt: now - 1000 * 60 * 60 * 74,
         updatedAt: now - 1000 * 60 * 60 * 18
       },
       {
@@ -309,6 +366,28 @@ function normalizeSession(raw) {
   };
 }
 
+function normalizeChecklistItem(raw) {
+  const text = typeof raw?.text === 'string' && raw.text.trim() ? raw.text.trim().slice(0, 100) : '';
+  if (!text) return null;
+  return {
+    id: typeof raw?.id === 'string' && raw.id ? raw.id : `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    text,
+    done: Boolean(raw?.done)
+  };
+}
+
+function normalizeShortcuts(raw) {
+  const out = { ...DEFAULT_SHORTCUTS };
+  if (!raw || typeof raw !== 'object') return out;
+  Object.keys(DEFAULT_SHORTCUTS).forEach((key) => {
+    const val = raw[key];
+    if (typeof val === 'string' && val.trim().length > 0 && val.trim().length <= 12) {
+      out[key] = val.trim().toLowerCase();
+    }
+  });
+  return out;
+}
+
 function normalizeGame(raw) {
   const title = typeof raw?.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 80) : 'Untitled Game';
   const platform = PLATFORMS.includes(raw?.platform) && raw.platform !== 'All' ? raw.platform : 'PC';
@@ -323,6 +402,10 @@ function normalizeGame(raw) {
       ? raw.customCoverDataUrl
       : '';
   const sessions = Array.isArray(raw?.sessions) ? raw.sessions.map(normalizeSession) : [];
+  const checklist = Array.isArray(raw?.checklist)
+    ? raw.checklist.map(normalizeChecklistItem).filter(Boolean)
+    : [];
+  const completedAt = Number(raw?.completedAt) || (status === 'Completed' ? Number(raw?.updatedAt) || Date.now() : 0);
   return {
     id: typeof raw?.id === 'string' && raw.id ? raw.id : `game-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     title,
@@ -336,7 +419,9 @@ function normalizeGame(raw) {
     coverId,
     customCoverDataUrl,
     notes: typeof raw?.notes === 'string' ? raw.notes.slice(0, 240) : '',
+    checklist,
     sessions,
+    completedAt,
     updatedAt: Number(raw?.updatedAt) || Date.now()
   };
 }
@@ -345,11 +430,20 @@ function normalizeState(raw) {
   const defaults = createDefaultState();
   const rawTheme = raw?.preferences?.theme;
   const rawAccent = raw?.preferences?.accent;
+  const rawGoals = raw?.preferences?.goals;
   return {
     profile: { ...defaults.profile, ...(raw?.profile && typeof raw.profile === 'object' ? raw.profile : {}) },
     preferences: {
       theme: rawTheme === 'dark' ? 'dark' : 'light',
-      accent: ACCENT_PRESETS.some((a) => a.id === rawAccent) ? rawAccent : 'cyan'
+      accent: ACCENT_PRESETS.some((a) => a.id === rawAccent) ? rawAccent : 'cyan',
+      goals: {
+        monthlyHours: Math.max(1, Math.min(500, Math.round(Number(rawGoals?.monthlyHours) || 25))),
+        monthlyCompleted: Math.max(1, Math.min(100, Math.round(Number(rawGoals?.monthlyCompleted) || 2)))
+      },
+      shortcuts: normalizeShortcuts(raw?.preferences?.shortcuts),
+      lastBackupAt: Number(raw?.preferences?.lastBackupAt) || 0,
+      backupReminderDismissedAt: Number(raw?.preferences?.backupReminderDismissedAt) || 0,
+      changesSinceBackup: Math.max(0, Number(raw?.preferences?.changesSinceBackup) || 0)
     },
     games: Array.isArray(raw?.games) ? raw.games.map(normalizeGame) : defaults.games,
     followedStreamIds: Array.isArray(raw?.followedStreamIds)
@@ -386,6 +480,10 @@ let ui = {
   pendingCustomAvatar: '',
   modalGameRating: 0,
   historyGameId: null,
+  historyTab: 'sessions',
+  quickAddOpen: false,
+  editingGoals: false,
+  recordingShortcutId: null,
   pickedBacklogId: null,
   activeStreamId: null,
   confirmCallback: null,
@@ -393,7 +491,10 @@ let ui = {
   toastTimer: null
 };
 
-function saveState() {
+function saveState(options = {}) {
+  if (!options.isBackupAction && options.trackChange !== false) {
+    state.preferences.changesSinceBackup = (state.preferences.changesSinceBackup || 0) + 1;
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
@@ -710,16 +811,30 @@ const dom = {
   proCardSubtitle: document.getElementById('proCardSubtitle'),
   countStreams: document.getElementById('countStreams'),
   countActive: document.getElementById('countActive'),
+  countStats: document.getElementById('countStats'),
   countNew: document.getElementById('countNew'),
   countLibrary: document.getElementById('countLibrary'),
   viewTitle: document.getElementById('viewTitle'),
   viewSubtitle: document.getElementById('viewSubtitle'),
+  toggleQuickAddBtn: document.getElementById('toggleQuickAddBtn'),
   pickNextBtn: document.getElementById('pickNextBtn'),
   addGameBtn: document.getElementById('addGameBtn'),
+  backupBanner: document.getElementById('backupBanner'),
+  backupBannerTitle: document.getElementById('backupBannerTitle'),
+  backupBannerText: document.getElementById('backupBannerText'),
+  bannerExportBtn: document.getElementById('bannerExportBtn'),
+  bannerDismissBtn: document.getElementById('bannerDismissBtn'),
+  quickAddBar: document.getElementById('quickAddBar'),
+  quickAddTitle: document.getElementById('quickAddTitle'),
+  quickAddPlatform: document.getElementById('quickAddPlatform'),
+  quickAddStatus: document.getElementById('quickAddStatus'),
+  closeQuickAddBtn: document.getElementById('closeQuickAddBtn'),
+  toolbarSection: document.getElementById('toolbarSection'),
   themeToggleBtn: document.getElementById('themeToggleBtn'),
   themeToggleIcon: document.getElementById('themeToggleIcon'),
   themeToggleLabel: document.getElementById('themeToggleLabel'),
   accentSwatches: document.getElementById('accentSwatches'),
+  shortcutsKeyHint: document.getElementById('shortcutsKeyHint'),
   statsStrip: document.getElementById('statsStrip'),
   statActive: document.getElementById('statActive'),
   statCompleted: document.getElementById('statCompleted'),
@@ -782,10 +897,13 @@ function renderSidebar() {
   dom.mobileAvatarMount.replaceChildren(renderAvatarNode(avatarId, customAvatarDataUrl, name));
 
   const activeCount = state.games.filter((g) => g.status === 'Playing').length;
+  const totalSessions = state.games.reduce((sum, g) => sum + (Array.isArray(g.sessions) ? g.sessions.length : 0), 0);
   dom.countStreams.textContent = String(STREAMS_DATA.length);
   dom.countActive.textContent = String(activeCount);
+  dom.countStats.textContent = String(totalSessions);
   dom.countNew.textContent = String(RELEASES_DATA.length);
   dom.countLibrary.textContent = String(state.games.length);
+  dom.shortcutsKeyHint.textContent = formatKeyLabel(state.preferences.shortcuts.showShortcuts);
 
   dom.proBtn.classList.toggle('is-pro-active', isPro);
   dom.proCardTitle.textContent = isPro ? 'Pro Member active' : 'Join Pro for free games.';
@@ -829,13 +947,50 @@ function renderFilterButtons(container, items, activeValue, onSelect) {
   );
 }
 
+function formatKeyLabel(key) {
+  if (!key) return '?';
+  if (key === ' ') return 'Space';
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
+function renderBackupBanner() {
+  const now = Date.now();
+  const DAY = 1000 * 60 * 60 * 24;
+  const lastBackup = state.preferences.lastBackupAt || 0;
+  const dismissedAt = state.preferences.backupReminderDismissedAt || 0;
+  const changes = state.preferences.changesSinceBackup || 0;
+
+  const recentlyDismissed = dismissedAt > 0 && now - dismissedAt < 3 * DAY;
+  const overdue = lastBackup > 0 && now - lastBackup > 7 * DAY;
+  const unsavedEdits = lastBackup === 0 && changes >= 5;
+  const shouldShow = !recentlyDismissed && (overdue || unsavedEdits);
+
+  dom.backupBanner.hidden = !shouldShow;
+  if (!shouldShow) return;
+
+  if (overdue) {
+    const days = Math.floor((now - lastBackup) / DAY);
+    dom.backupBannerTitle.textContent = `Last backup was ${days} days ago`;
+    dom.backupBannerText.textContent = 'Export a JSON or CSV copy to keep your local library safe.';
+  } else {
+    dom.backupBannerTitle.textContent = `${changes} unsaved edits since your last backup`;
+    dom.backupBannerText.textContent = 'Data lives in this browser. Export a quick backup copy anytime.';
+  }
+}
+
 function renderToolbar() {
   dom.clearSearchBtn.hidden = ui.search.length === 0;
 
   const isGameTab = ui.tab === 'games' || ui.tab === 'library';
+  const isStatsTab = ui.tab === 'stats';
+  dom.toolbarSection.hidden = isStatsTab;
   dom.statsStrip.hidden = !isGameTab;
   dom.sortWrap.hidden = !isGameTab;
   dom.secondaryFilterRow.hidden = ui.tab !== 'library';
+  dom.quickAddBar.hidden = !(isGameTab && ui.quickAddOpen);
+  dom.toggleQuickAddBtn.hidden = !isGameTab;
+
+  if (isStatsTab) return;
 
   if (isGameTab) {
     dom.searchInput.placeholder = 'Search games, genres, or notes';
@@ -959,6 +1114,10 @@ function buildGameCard(game) {
   if (Array.isArray(game.sessions) && game.sessions.length > 0) {
     parts.push(`${game.sessions.length} ${game.sessions.length === 1 ? 'session' : 'sessions'}`);
   }
+  if (Array.isArray(game.checklist) && game.checklist.length > 0) {
+    const done = game.checklist.filter((item) => item.done).length;
+    parts.push(`${done}/${game.checklist.length} goals`);
+  }
   meta.textContent = parts.join(' · ');
 
   info.append(titleRow, meta);
@@ -1001,9 +1160,11 @@ function buildGameCard(game) {
     target.updatedAt = Date.now();
     if (val === 100 && target.status !== 'Completed') {
       target.status = 'Completed';
+      target.completedAt = Date.now();
       showToast(`Completed ${target.title}`);
     } else if (val < 100 && target.status === 'Completed') {
       target.status = 'Playing';
+      target.completedAt = 0;
     }
     saveState();
     renderApp();
@@ -1071,6 +1232,7 @@ function buildGameCard(game) {
       if (!target) return;
       target.progress = 100;
       target.status = 'Completed';
+      target.completedAt = Date.now();
       target.updatedAt = Date.now();
       saveState();
       renderApp();
@@ -1372,6 +1534,8 @@ function renderNewReleasesView() {
         customCoverDataUrl: '',
         notes: rel.stage === 'Upcoming' ? `Launches ${rel.releaseWindow}.` : '',
         sessions: [],
+        checklist: [],
+        completedAt: 0,
         updatedAt: Date.now()
       });
       saveState();
@@ -1388,10 +1552,494 @@ function renderNewReleasesView() {
   dom.contentArea.replaceChildren(grid);
 }
 
+// ---------- Stats & Analytics View ----------
+
+function getDayKey(ts) {
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getAllSessions() {
+  const list = [];
+  state.games.forEach((g) => {
+    (g.sessions || []).forEach((s) => list.push({ ...s, gameTitle: g.title, platform: g.platform }));
+  });
+  return list;
+}
+
+function computeStreaks(sessions) {
+  const daysSet = new Set(sessions.map((s) => getDayKey(s.createdAt)));
+  if (daysSet.size === 0) return { current: 0, longest: 0 };
+
+  let current = 0;
+  const cursor = new Date();
+  cursor.setHours(12, 0, 0, 0);
+  if (!daysSet.has(getDayKey(cursor.getTime()))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (daysSet.has(getDayKey(cursor.getTime()))) {
+    current += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  const sortedDays = [...daysSet].sort();
+  let longest = 1;
+  let run = 1;
+  for (let i = 1; i < sortedDays.length; i += 1) {
+    const prev = new Date(`${sortedDays[i - 1]}T12:00:00`);
+    const next = new Date(`${sortedDays[i]}T12:00:00`);
+    const diffDays = Math.round((next - prev) / (1000 * 60 * 60 * 24));
+    if (diffDays === 1) {
+      run += 1;
+      if (run > longest) longest = run;
+    } else {
+      run = 1;
+    }
+  }
+  return { current, longest };
+}
+
+function buildActivityChartSvg(sessions) {
+  const days = [];
+  const totals = new Map();
+  sessions.forEach((s) => {
+    const key = getDayKey(s.createdAt);
+    totals.set(key, Math.round(((totals.get(key) || 0) + Number(s.hours || 0)) * 10) / 10);
+  });
+
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  for (let i = 13; i >= 0; i -= 1) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const key = getDayKey(d.getTime());
+    days.push({
+      key,
+      label: d.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }),
+      hours: totals.get(key) || 0
+    });
+  }
+
+  const maxHours = Math.max(2, ...days.map((d) => d.hours));
+  const width = 640;
+  const height = 190;
+  const padX = 24;
+  const padTop = 24;
+  const padBottom = 34;
+  const plotW = width - padX * 2;
+  const plotH = height - padTop - padBottom;
+  const slotW = plotW / days.length;
+  const barW = Math.max(16, slotW - 12);
+  const gradId = `actGrad_${Math.random().toString(36).slice(2, 7)}`;
+
+  const svg = makeSvgElement(width, height, `0 0 ${width} ${height}`, (el, ns) => {
+    el.classList.add('activity-svg');
+    el.removeAttribute('aria-hidden');
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', 'Hours logged over the last 14 days');
+
+    const defs = document.createElementNS(ns, 'defs');
+    const grad = document.createElementNS(ns, 'linearGradient');
+    grad.setAttribute('id', gradId);
+    grad.setAttribute('x1', '0');
+    grad.setAttribute('y1', '0');
+    grad.setAttribute('x2', '0');
+    grad.setAttribute('y2', '1');
+    const s1 = document.createElementNS(ns, 'stop');
+    s1.setAttribute('offset', '0%');
+    s1.setAttribute('stop-color', 'var(--range-2)');
+    const s2 = document.createElementNS(ns, 'stop');
+    s2.setAttribute('offset', '100%');
+    s2.setAttribute('stop-color', 'var(--range-1)');
+    grad.append(s1, s2);
+    defs.append(grad);
+    el.append(defs);
+
+    const baseLine = document.createElementNS(ns, 'line');
+    baseLine.setAttribute('x1', String(padX));
+    baseLine.setAttribute('y1', String(padTop + plotH));
+    baseLine.setAttribute('x2', String(width - padX));
+    baseLine.setAttribute('y2', String(padTop + plotH));
+    baseLine.setAttribute('stroke', 'var(--hairline)');
+    baseLine.setAttribute('stroke-width', '1');
+    el.append(baseLine);
+
+    days.forEach((day, idx) => {
+      const x = padX + idx * slotW + (slotW - barW) / 2;
+      const barH = day.hours > 0 ? Math.max(8, (day.hours / maxHours) * plotH) : 4;
+      const y = padTop + plotH - barH;
+
+      const rect = document.createElementNS(ns, 'rect');
+      rect.setAttribute('x', x.toFixed(1));
+      rect.setAttribute('y', y.toFixed(1));
+      rect.setAttribute('width', barW.toFixed(1));
+      rect.setAttribute('height', barH.toFixed(1));
+      rect.setAttribute('rx', '6');
+      rect.setAttribute('fill', day.hours > 0 ? `url(#${gradId})` : 'var(--range-track)');
+
+      const tip = document.createElementNS(ns, 'title');
+      tip.textContent = `${day.label}: ${formatHoursLabel(day.hours)}`;
+      rect.append(tip);
+      el.append(rect);
+
+      if (day.hours > 0) {
+        const valText = document.createElementNS(ns, 'text');
+        valText.setAttribute('x', (x + barW / 2).toFixed(1));
+        valText.setAttribute('y', (y - 6).toFixed(1));
+        valText.setAttribute('text-anchor', 'middle');
+        valText.setAttribute('font-size', '11');
+        valText.setAttribute('font-weight', '600');
+        valText.setAttribute('fill', 'var(--ink-primary)');
+        valText.textContent = formatHoursLabel(day.hours);
+        el.append(valText);
+      }
+
+      if (idx % 2 === 1) {
+        const lbl = document.createElementNS(ns, 'text');
+        lbl.setAttribute('x', (x + barW / 2).toFixed(1));
+        lbl.setAttribute('y', String(height - 10));
+        lbl.setAttribute('text-anchor', 'middle');
+        lbl.setAttribute('font-size', '11');
+        lbl.setAttribute('fill', 'var(--ink-muted)');
+        lbl.textContent = day.label;
+        el.append(lbl);
+      }
+    });
+  });
+
+  return svg;
+}
+
+function renderStatsView() {
+  const sessions = getAllSessions();
+  const streaks = computeStreaks(sessions);
+  const now = new Date();
+  const curMonth = now.getMonth();
+  const curYear = now.getFullYear();
+
+  const monthHours = Math.round(
+    sessions
+      .filter((s) => {
+        const d = new Date(s.createdAt);
+        return d.getMonth() === curMonth && d.getFullYear() === curYear;
+      })
+      .reduce((sum, s) => sum + Number(s.hours || 0), 0) * 10
+  ) / 10;
+
+  const monthCompleted = state.games.filter((g) => {
+    if (g.status !== 'Completed') return false;
+    const ts = g.completedAt || g.updatedAt;
+    if (!ts) return false;
+    const d = new Date(ts);
+    return d.getMonth() === curMonth && d.getFullYear() === curYear;
+  }).length;
+
+  const totalHours = state.games.reduce((sum, g) => sum + Number(g.hours || 0), 0);
+  const ratedGames = state.games.filter((g) => g.rating > 0);
+  const avgRating = ratedGames.length
+    ? (ratedGames.reduce((sum, g) => sum + g.rating, 0) / ratedGames.length).toFixed(1)
+    : '—';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'stats-dashboard';
+
+  // KPI Strip
+  const kpi = document.createElement('section');
+  kpi.className = 'stats-kpi-grid';
+  [
+    [formatHoursLabel(totalHours), 'Total Hours'],
+    [`${streaks.current}d`, 'Current Streak'],
+    [`${streaks.longest}d`, 'Longest Streak'],
+    [avgRating === '—' ? '—' : `★ ${avgRating}`, 'Avg Rating']
+  ].forEach(([val, lbl]) => {
+    const item = document.createElement('div');
+    item.className = 'stat-item';
+    const v = document.createElement('span');
+    v.className = 'stat-value';
+    v.textContent = val;
+    const l = document.createElement('span');
+    l.className = 'stat-label';
+    l.textContent = lbl;
+    item.append(v, l);
+    kpi.append(item);
+  });
+  wrap.append(kpi);
+
+  // Monthly Goals Panel
+  const goalsPanel = document.createElement('section');
+  goalsPanel.className = 'stats-panel';
+  const goalsHead = document.createElement('div');
+  goalsHead.className = 'stats-panel-head';
+  const gTitle = document.createElement('h2');
+  gTitle.textContent = `${now.toLocaleDateString(undefined, { month: 'long' })} Goals`;
+  const editGoalsBtn = document.createElement('button');
+  editGoalsBtn.type = 'button';
+  editGoalsBtn.className = 'btn btn-secondary btn-sm';
+  editGoalsBtn.textContent = ui.editingGoals ? 'Close' : 'Edit Goals';
+  editGoalsBtn.addEventListener('click', () => {
+    ui.editingGoals = !ui.editingGoals;
+    renderStatsView();
+  });
+  goalsHead.append(gTitle, editGoalsBtn);
+
+  const goalsGrid = document.createElement('div');
+  goalsGrid.className = 'goals-grid';
+
+  const hoursTarget = state.preferences.goals.monthlyHours;
+  const completedTarget = state.preferences.goals.monthlyCompleted;
+  [
+    ['Hours Logged This Month', `${formatHoursLabel(monthHours)} / ${hoursTarget}h`, Math.min(100, (monthHours / hoursTarget) * 100)],
+    ['Games Completed This Month', `${monthCompleted} / ${completedTarget}`, Math.min(100, (monthCompleted / completedTarget) * 100)]
+  ].forEach(([label, numbers, pct]) => {
+    const item = document.createElement('div');
+    item.className = 'goal-item';
+    const row = document.createElement('div');
+    row.className = 'goal-row';
+    const t = document.createElement('span');
+    t.className = 'goal-title';
+    t.textContent = label;
+    const n = document.createElement('span');
+    n.className = 'goal-numbers';
+    n.textContent = numbers;
+    row.append(t, n);
+    const track = document.createElement('div');
+    track.className = 'meter-track';
+    const fill = document.createElement('div');
+    fill.className = 'meter-fill';
+    fill.style.width = `${pct}%`;
+    track.append(fill);
+    item.append(row, track);
+    goalsGrid.append(item);
+  });
+
+  goalsPanel.append(goalsHead, goalsGrid);
+
+  if (ui.editingGoals) {
+    const form = document.createElement('form');
+    form.className = 'goals-edit-form';
+    const hLabel = document.createElement('label');
+    hLabel.textContent = 'Monthly Hours Goal';
+    const hInput = document.createElement('input');
+    hInput.type = 'number';
+    hInput.min = '1';
+    hInput.max = '500';
+    hInput.value = String(hoursTarget);
+    hLabel.append(hInput);
+
+    const cLabel = document.createElement('label');
+    cLabel.textContent = 'Completed Games Goal';
+    const cInput = document.createElement('input');
+    cInput.type = 'number';
+    cInput.min = '1';
+    cInput.max = '100';
+    cInput.value = String(completedTarget);
+    cLabel.append(cInput);
+
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'submit';
+    saveBtn.className = 'btn btn-primary btn-sm';
+    saveBtn.textContent = 'Save Goals';
+
+    form.append(hLabel, cLabel, saveBtn);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.preferences.goals.monthlyHours = Math.max(1, Math.min(500, Math.round(Number(hInput.value) || 25)));
+      state.preferences.goals.monthlyCompleted = Math.max(1, Math.min(100, Math.round(Number(cInput.value) || 2)));
+      ui.editingGoals = false;
+      saveState();
+      renderStatsView();
+      showToast('Monthly goals updated');
+    });
+    goalsPanel.append(form);
+  }
+  wrap.append(goalsPanel);
+
+  // 14-Day Activity Chart
+  const chartPanel = document.createElement('section');
+  chartPanel.className = 'stats-panel';
+  const cHead = document.createElement('div');
+  cHead.className = 'stats-panel-head';
+  const cTitle = document.createElement('h2');
+  cTitle.textContent = '14-Day Play Activity';
+  const cMeta = document.createElement('span');
+  cMeta.className = 'stats-panel-meta';
+  cMeta.textContent = `${sessions.length} total sessions logged`;
+  cHead.append(cTitle, cMeta);
+  const chartWrap = document.createElement('div');
+  chartWrap.className = 'activity-chart-wrap';
+  chartWrap.append(buildActivityChartSvg(sessions));
+  chartPanel.append(cHead, chartWrap);
+  wrap.append(chartPanel);
+
+  // Platform Hours + Status Breakdown Grid
+  const twoGrid = document.createElement('div');
+  twoGrid.className = 'stats-grid-two';
+
+  const platformPanel = document.createElement('section');
+  platformPanel.className = 'stats-panel';
+  const pHead = document.createElement('div');
+  pHead.className = 'stats-panel-head';
+  const pTitle = document.createElement('h2');
+  pTitle.textContent = 'Hours by Platform';
+  pHead.append(pTitle);
+
+  const pList = document.createElement('div');
+  pList.className = 'breakdown-list';
+  const platformTotals = ['PS5', 'PC', 'Xbox', 'Switch'].map((plat) => ({
+    plat,
+    hours: Math.round(
+      state.games.filter((g) => g.platform === plat).reduce((sum, g) => sum + Number(g.hours || 0), 0) * 10
+    ) / 10,
+    count: state.games.filter((g) => g.platform === plat).length
+  }));
+  const maxPlatHours = Math.max(1, ...platformTotals.map((p) => p.hours));
+  platformTotals.forEach((p) => {
+    const row = document.createElement('div');
+    row.className = 'breakdown-row';
+    const meta = document.createElement('div');
+    meta.className = 'breakdown-meta';
+    const lbl = document.createElement('span');
+    lbl.className = 'breakdown-label';
+    lbl.textContent = `${p.plat} · ${p.count} ${p.count === 1 ? 'game' : 'games'}`;
+    const val = document.createElement('span');
+    val.className = 'breakdown-value';
+    val.textContent = formatHoursLabel(p.hours);
+    meta.append(lbl, val);
+    const track = document.createElement('div');
+    track.className = 'meter-track';
+    const fill = document.createElement('div');
+    fill.className = 'meter-fill';
+    fill.style.width = `${p.hours > 0 ? Math.max(4, (p.hours / maxPlatHours) * 100) : 0}%`;
+    track.append(fill);
+    row.append(meta, track);
+    pList.append(row);
+  });
+  platformPanel.append(pHead, pList);
+
+  const statusPanel = document.createElement('section');
+  statusPanel.className = 'stats-panel';
+  const sHead = document.createElement('div');
+  sHead.className = 'stats-panel-head';
+  const sTitle = document.createElement('h2');
+  sTitle.textContent = 'Library Status Mix';
+  const sMeta = document.createElement('span');
+  sMeta.className = 'stats-panel-meta';
+  sMeta.textContent = `${state.games.length} total`;
+  sHead.append(sTitle, sMeta);
+
+  const stacked = document.createElement('div');
+  stacked.className = 'status-stacked-bar';
+  const legend = document.createElement('div');
+  legend.className = 'status-legend';
+  const statusDefs = [
+    ['Playing', 'status-seg--playing'],
+    ['Completed', 'status-seg--completed'],
+    ['Paused', 'status-seg--paused'],
+    ['Backlog', 'status-seg--backlog']
+  ];
+  const denom = Math.max(1, state.games.length);
+  statusDefs.forEach(([status, cls]) => {
+    const cnt = state.games.filter((g) => g.status === status).length;
+    if (cnt > 0) {
+      const seg = document.createElement('div');
+      seg.className = `status-seg ${cls}`;
+      seg.style.width = `${(cnt / denom) * 100}%`;
+      seg.title = `${status}: ${cnt}`;
+      stacked.append(seg);
+    }
+    const li = document.createElement('div');
+    li.className = 'legend-item';
+    const ll = document.createElement('span');
+    ll.className = 'legend-label';
+    const sw = document.createElement('span');
+    sw.className = `legend-swatch ${cls}`;
+    ll.append(sw, document.createTextNode(status));
+    const lv = document.createElement('strong');
+    lv.textContent = String(cnt);
+    li.append(ll, lv);
+    legend.append(li);
+  });
+  statusPanel.append(sHead, stacked, legend);
+  twoGrid.append(platformPanel, statusPanel);
+  wrap.append(twoGrid);
+
+  // Top Genres + Top Rated Games
+  const bottomGrid = document.createElement('div');
+  bottomGrid.className = 'stats-grid-two';
+
+  const genrePanel = document.createElement('section');
+  genrePanel.className = 'stats-panel';
+  const genHead = document.createElement('div');
+  genHead.className = 'stats-panel-head';
+  const genTitle = document.createElement('h2');
+  genTitle.textContent = 'Top Genres';
+  genHead.append(genTitle);
+  const genreMap = new Map();
+  state.games.forEach((g) => {
+    const key = g.genre || 'Adventure';
+    genreMap.set(key, Math.round(((genreMap.get(key) || 0) + Number(g.hours || 0)) * 10) / 10);
+  });
+  const topGenres = [...genreMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const gList = document.createElement('div');
+  gList.className = 'rank-list';
+  topGenres.forEach(([genre, hours]) => {
+    const row = document.createElement('div');
+    row.className = 'rank-row';
+    const rt = document.createElement('span');
+    rt.className = 'rank-title';
+    rt.textContent = genre;
+    const rv = document.createElement('span');
+    rv.className = 'rank-value';
+    rv.textContent = formatHoursLabel(hours);
+    row.append(rt, rv);
+    gList.append(row);
+  });
+  genrePanel.append(genHead, gList);
+
+  const ratedPanel = document.createElement('section');
+  ratedPanel.className = 'stats-panel';
+  const rHead = document.createElement('div');
+  rHead.className = 'stats-panel-head';
+  const rTitle = document.createElement('h2');
+  rTitle.textContent = 'Top Rated Games';
+  rHead.append(rTitle);
+  const topRated = [...ratedGames].sort((a, b) => b.rating - a.rating || b.hours - a.hours).slice(0, 4);
+  const rList = document.createElement('div');
+  rList.className = 'rank-list';
+  if (topRated.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'helper-text';
+    empty.textContent = 'Rate games inside Edit Game or Play History to see favorites here.';
+    rList.append(empty);
+  } else {
+    topRated.forEach((g) => {
+      const row = document.createElement('div');
+      row.className = 'rank-row';
+      const rt = document.createElement('span');
+      rt.className = 'rank-title';
+      rt.textContent = g.title;
+      const rv = document.createElement('span');
+      rv.className = 'rank-value';
+      rv.textContent = `★ ${g.rating}/5`;
+      row.append(rt, rv);
+      rList.append(row);
+    });
+  }
+  ratedPanel.append(rHead, rList);
+  bottomGrid.append(genrePanel, ratedPanel);
+  wrap.append(bottomGrid);
+
+  dom.contentArea.replaceChildren(wrap);
+}
+
 function renderApp() {
   const headings = {
     games: ['Active Games', 'Track live progress across the games you are playing now.'],
     library: ['Game Library', 'Browse, filter, and organize your full game collection.'],
+    stats: ['Gaming Stats', 'Track monthly goals, play streaks, and hours across your library.'],
     streams: ['Live Streams', 'Follow creators and jump straight into games you want to track.'],
     new: ['New & Upcoming', 'Keep tabs on recent launches and save upcoming games to your wishlist.']
   };
@@ -1401,11 +2049,13 @@ function renderApp() {
   dom.mobileViewTitle.textContent = title;
 
   renderSidebar();
+  renderBackupBanner();
   renderSummaryStats();
   renderToolbar();
 
   if (ui.tab === 'games') renderGamesView(true);
   else if (ui.tab === 'library') renderGamesView(false);
+  else if (ui.tab === 'stats') renderStatsView();
   else if (ui.tab === 'streams') renderStreamsView();
   else renderNewReleasesView();
 }
@@ -1421,6 +2071,7 @@ function openModal(id) {
 function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.hidden = true;
+  if (id === 'shortcutsModalBackdrop') ui.recordingShortcutId = null;
 }
 
 function closeAllModals() {
@@ -1431,7 +2082,8 @@ function closeAllModals() {
     'confirmModalBackdrop',
     'streamModalBackdrop',
     'historyModalBackdrop',
-    'backlogPickerModalBackdrop'
+    'backlogPickerModalBackdrop',
+    'shortcutsModalBackdrop'
   ].forEach(closeModal);
 }
 
@@ -1642,6 +2294,10 @@ function openProfileModal() {
   document.getElementById('profilePlanDisplay').value = state.profile.isPro ? 'Pro Member' : 'Standard Member';
   document.getElementById('profileBioInput').value = state.profile.bio || '';
   document.getElementById('profileNameError').hidden = true;
+  const lastBackup = state.preferences.lastBackupAt;
+  document.getElementById('backupStatusText').textContent = lastBackup
+    ? `Last exported: ${formatSessionDate(lastBackup)}`
+    : 'No backup exported yet — stored locally in your browser.';
   ui.selectedAvatarId = state.profile.avatarId;
   ui.pendingCustomAvatar = state.profile.customAvatarDataUrl || '';
   renderAvatarPicker();
@@ -1821,12 +2477,200 @@ function renderHistoryModal() {
   );
 }
 
-function openHistoryModal(gameId) {
+function renderChecklistPane(game) {
+  const list = Array.isArray(game.checklist) ? game.checklist : [];
+  const doneCount = list.filter((item) => item.done).length;
+  document.getElementById('historyChecklistTabBtn').textContent = list.length > 0
+    ? `Checklist (${doneCount}/${list.length})`
+    : 'Checklist';
+  document.getElementById('checklistSummaryText').textContent = `${doneCount} of ${list.length} completed`;
+  document.getElementById('syncProgressFromChecklistBtn').disabled = list.length === 0;
+
+  const container = document.getElementById('checklistItems');
+  if (list.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'history-empty';
+    empty.textContent = 'No quest or trophy goals yet. Add milestones above to track them.';
+    container.replaceChildren(empty);
+    return;
+  }
+
+  container.replaceChildren(
+    ...list.map((item) => {
+      const row = document.createElement('div');
+      row.className = `checklist-row${item.done ? ' is-done' : ''}`;
+
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = Boolean(item.done);
+      checkbox.addEventListener('change', () => {
+        item.done = checkbox.checked;
+        game.updatedAt = Date.now();
+        saveState();
+        renderChecklistPane(game);
+        renderApp();
+      });
+      const span = document.createElement('span');
+      span.textContent = item.text;
+      label.append(checkbox, span);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'icon-btn icon-btn--danger';
+      delBtn.title = 'Delete goal';
+      delBtn.setAttribute('aria-label', `Delete ${item.text}`);
+      delBtn.append(createIconSvg('trash'));
+      delBtn.addEventListener('click', () => {
+        game.checklist = (game.checklist || []).filter((c) => c.id !== item.id);
+        game.updatedAt = Date.now();
+        saveState();
+        renderChecklistPane(game);
+        renderApp();
+      });
+
+      row.append(label, delBtn);
+      return row;
+    })
+  );
+}
+
+function syncHistoryModalTabs() {
+  document.querySelectorAll('[data-history-tab]').forEach((btn) => {
+    const active = btn.dataset.historyTab === ui.historyTab;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  document.getElementById('historySessionsPane').hidden = ui.historyTab !== 'sessions';
+  document.getElementById('historyChecklistPane').hidden = ui.historyTab !== 'checklist';
+}
+
+function openHistoryModal(gameId, initialTab = 'sessions') {
   ui.historyGameId = gameId;
+  ui.historyTab = initialTab;
   document.getElementById('sessionHoursInput').value = '1';
   document.getElementById('sessionNoteInput').value = '';
+  document.getElementById('checklistItemInput').value = '';
+  syncHistoryModalTabs();
   renderHistoryModal();
+  const game = state.games.find((g) => g.id === gameId);
+  if (game) renderChecklistPane(game);
   openModal('historyModalBackdrop');
+}
+
+// Keyboard Shortcuts Modal
+function renderShortcutsModal() {
+  const list = document.getElementById('shortcutsList');
+  list.replaceChildren(
+    ...SHORTCUT_META.map((item) => {
+      const row = document.createElement('div');
+      row.className = 'shortcut-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = item.label;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isRec = ui.recordingShortcutId === item.id;
+      btn.className = `shortcut-record-btn${isRec ? ' is-recording' : ''}`;
+      btn.textContent = isRec ? 'Press key...' : formatKeyLabel(state.preferences.shortcuts[item.id]);
+      btn.addEventListener('click', () => {
+        ui.recordingShortcutId = isRec ? null : item.id;
+        renderShortcutsModal();
+      });
+
+      row.append(lbl, btn);
+      return row;
+    })
+  );
+}
+
+function openShortcutsModal() {
+  ui.recordingShortcutId = null;
+  renderShortcutsModal();
+  openModal('shortcutsModalBackdrop');
+}
+
+function toggleQuickAddBar(forceState) {
+  if (ui.tab !== 'games' && ui.tab !== 'library') {
+    ui.tab = 'games';
+  }
+  ui.quickAddOpen = typeof forceState === 'boolean' ? forceState : !ui.quickAddOpen;
+  renderApp();
+  if (ui.quickAddOpen) {
+    setTimeout(() => dom.quickAddTitle.focus(), 30);
+  }
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function exportJsonBackup() {
+  state.preferences.lastBackupAt = Date.now();
+  state.preferences.changesSinceBackup = 0;
+  saveState({ isBackupAction: true });
+  renderBackupBanner();
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'fm-glass-backup.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Exported JSON backup');
+}
+
+function exportGamesCsv() {
+  state.preferences.lastBackupAt = Date.now();
+  state.preferences.changesSinceBackup = 0;
+  saveState({ isBackupAction: true });
+  renderBackupBanner();
+
+  const headers = [
+    'Title',
+    'Platform',
+    'Genre',
+    'Status',
+    'Priority',
+    'Progress (%)',
+    'Hours',
+    'Rating',
+    'Checklist',
+    'Sessions',
+    'Notes',
+    'Updated At'
+  ];
+  const rows = state.games.map((g) => {
+    const chk = Array.isArray(g.checklist) ? g.checklist : [];
+    const chkText = chk.length > 0 ? `${chk.filter((c) => c.done).length}/${chk.length}` : '0/0';
+    return [
+      g.title,
+      g.platform,
+      g.genre,
+      g.status,
+      g.priority || 'Normal',
+      g.progress,
+      g.hours,
+      g.rating || 0,
+      chkText,
+      (g.sessions || []).length,
+      g.notes || '',
+      new Date(g.updatedAt || Date.now()).toISOString()
+    ].map(escapeCsvCell).join(',');
+  });
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'fm-glass-games.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Exported library CSV');
 }
 
 // Backlog Picker Modal
@@ -1937,7 +2781,113 @@ function wireEvents() {
   document.getElementById('openProfileBtn').addEventListener('click', openProfileModal);
   dom.proBtn.addEventListener('click', openProModal);
   dom.pickNextBtn.addEventListener('click', openBacklogPicker);
+  dom.toggleQuickAddBtn.addEventListener('click', () => toggleQuickAddBar());
+  dom.closeQuickAddBtn.addEventListener('click', () => toggleQuickAddBar(false));
   dom.addGameBtn.addEventListener('click', () => openGameModal(null));
+  document.getElementById('openShortcutsBtn').addEventListener('click', openShortcutsModal);
+  dom.bannerExportBtn.addEventListener('click', exportJsonBackup);
+  dom.bannerDismissBtn.addEventListener('click', () => {
+    state.preferences.backupReminderDismissedAt = Date.now();
+    saveState({ isBackupAction: true });
+    renderBackupBanner();
+    showToast('Backup reminder snoozed for 3 days');
+  });
+
+  // Inline Quick-Add Form
+  dom.quickAddBar.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const title = dom.quickAddTitle.value.trim();
+    if (!title) {
+      dom.quickAddTitle.focus();
+      return;
+    }
+    const status = dom.quickAddStatus.value;
+    const isDone = status === 'Completed';
+    state.games.unshift({
+      id: `game-${Date.now()}`,
+      title,
+      platform: dom.quickAddPlatform.value,
+      genre: 'Adventure',
+      status,
+      priority: 'Normal',
+      progress: isDone ? 100 : 0,
+      hours: 0,
+      rating: 0,
+      coverId: 'cover-cyan',
+      customCoverDataUrl: '',
+      notes: '',
+      checklist: [],
+      sessions: [],
+      completedAt: isDone ? Date.now() : 0,
+      updatedAt: Date.now()
+    });
+    dom.quickAddTitle.value = '';
+    saveState();
+    renderApp();
+    dom.quickAddTitle.focus();
+    showToast(`Quick-added ${title}`);
+  });
+
+  // History modal tab switching & checklist
+  document.querySelectorAll('[data-history-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ui.historyTab = btn.dataset.historyTab;
+      syncHistoryModalTabs();
+      const game = state.games.find((g) => g.id === ui.historyGameId);
+      if (game && ui.historyTab === 'checklist') renderChecklistPane(game);
+    });
+  });
+
+  document.getElementById('checklistAddForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const game = state.games.find((g) => g.id === ui.historyGameId);
+    if (!game) return;
+    const input = document.getElementById('checklistItemInput');
+    const text = input.value.trim();
+    if (!text) return;
+    if (!Array.isArray(game.checklist)) game.checklist = [];
+    game.checklist.push({
+      id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: text.slice(0, 100),
+      done: false
+    });
+    game.updatedAt = Date.now();
+    input.value = '';
+    saveState();
+    renderChecklistPane(game);
+    renderApp();
+    input.focus();
+  });
+
+  document.getElementById('syncProgressFromChecklistBtn').addEventListener('click', () => {
+    const game = state.games.find((g) => g.id === ui.historyGameId);
+    if (!game || !Array.isArray(game.checklist) || game.checklist.length === 0) return;
+    const done = game.checklist.filter((c) => c.done).length;
+    const pct = Math.round((done / game.checklist.length) * 100);
+    game.progress = pct;
+    if (pct === 100) {
+      game.status = 'Completed';
+      game.completedAt = Date.now();
+    } else if (game.status === 'Completed') {
+      game.status = 'Playing';
+      game.completedAt = 0;
+    }
+    game.updatedAt = Date.now();
+    saveState();
+    renderHistoryModal();
+    renderChecklistPane(game);
+    renderApp();
+    showToast(`Synced progress to ${pct}%`);
+  });
+
+  document.getElementById('resetShortcutsBtn').addEventListener('click', () => {
+    state.preferences.shortcuts = { ...DEFAULT_SHORTCUTS };
+    ui.recordingShortcutId = null;
+    saveState();
+    renderShortcutsModal();
+    renderSidebar();
+    showToast('Keyboard shortcuts reset to defaults');
+  });
 
   dom.searchInput.addEventListener('input', () => {
     ui.search = dom.searchInput.value;
@@ -1945,7 +2895,7 @@ function wireEvents() {
     if (ui.tab === 'games') renderGamesView(true);
     else if (ui.tab === 'library') renderGamesView(false);
     else if (ui.tab === 'streams') renderStreamsView();
-    else renderNewReleasesView();
+    else if (ui.tab === 'new') renderNewReleasesView();
   });
 
   dom.clearSearchBtn.addEventListener('click', () => {
@@ -1966,14 +2916,87 @@ function wireEvents() {
   });
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) backdrop.hidden = true;
+      if (e.target === backdrop) {
+        backdrop.hidden = true;
+        if (backdrop.id === 'shortcutsModalBackdrop') ui.recordingShortcutId = null;
+      }
     });
   });
 
+  // Global keyboard handler (Escape + customizable shortcuts + recording)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (ui.recordingShortcutId) {
+        ui.recordingShortcutId = null;
+        renderShortcutsModal();
+        return;
+      }
       closeAllModals();
       closeMobileSidebar();
+      return;
+    }
+
+    if (ui.recordingShortcutId) {
+      e.preventDefault();
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      const recorded = e.key.toLowerCase();
+      const conflictEntry = Object.entries(state.preferences.shortcuts).find(
+        ([k, v]) => k !== ui.recordingShortcutId && v === recorded
+      );
+      if (conflictEntry) {
+        const meta = SHORTCUT_META.find((m) => m.id === conflictEntry[0]);
+        showToast(`"${formatKeyLabel(recorded)}" is already assigned to ${meta ? meta.label : conflictEntry[0]}`);
+        return;
+      }
+      state.preferences.shortcuts[ui.recordingShortcutId] = recorded;
+      ui.recordingShortcutId = null;
+      saveState();
+      renderShortcutsModal();
+      renderSidebar();
+      showToast(`Shortcut saved (${formatKeyLabel(recorded)})`);
+      return;
+    }
+
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) {
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const key = e.key.toLowerCase();
+    const sc = state.preferences.shortcuts;
+    if (key === sc.search) {
+      e.preventDefault();
+      if (ui.tab === 'stats') { ui.tab = 'games'; renderApp(); }
+      dom.searchInput.focus();
+    } else if (key === sc.quickAdd) {
+      e.preventDefault();
+      toggleQuickAddBar();
+    } else if (key === sc.newGame) {
+      e.preventDefault();
+      openGameModal(null);
+    } else if (key === sc.pickNext) {
+      e.preventDefault();
+      openBacklogPicker();
+    } else if (key === sc.toggleTheme) {
+      e.preventDefault();
+      state.preferences.theme = state.preferences.theme === 'dark' ? 'light' : 'dark';
+      applyAppearance();
+      saveState();
+      renderAppearanceControls();
+    } else if (key === sc.tabStreams) {
+      ui.tab = 'streams'; renderApp();
+    } else if (key === sc.tabGames) {
+      ui.tab = 'games'; renderApp();
+    } else if (key === sc.tabStats) {
+      ui.tab = 'stats'; renderApp();
+    } else if (key === sc.tabNew) {
+      ui.tab = 'new'; renderApp();
+    } else if (key === sc.tabLibrary) {
+      ui.tab = 'library'; renderApp();
+    } else if (key === sc.showShortcuts) {
+      e.preventDefault();
+      openShortcutsModal();
     }
   });
 
@@ -2049,10 +3072,23 @@ function wireEvents() {
 
     if (id) {
       const target = state.games.find((g) => g.id === id);
-      if (target) Object.assign(target, payload);
+      if (target) {
+        if (payload.status === 'Completed' && target.status !== 'Completed') {
+          payload.completedAt = Date.now();
+        } else if (payload.status !== 'Completed') {
+          payload.completedAt = 0;
+        }
+        Object.assign(target, payload);
+      }
       showToast(`Updated ${title}`);
     } else {
-      state.games.unshift({ id: `game-${Date.now()}`, sessions: [], ...payload });
+      state.games.unshift({
+        id: `game-${Date.now()}`,
+        checklist: [],
+        sessions: [],
+        completedAt: payload.status === 'Completed' ? Date.now() : 0,
+        ...payload
+      });
       showToast(`Added ${title}`);
     }
 
@@ -2136,16 +3172,8 @@ function wireEvents() {
     }
   });
 
-  document.getElementById('exportDataBtn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'fm-glass-backup.json';
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Exported backup JSON');
-  });
+  document.getElementById('exportDataBtn').addEventListener('click', exportJsonBackup);
+  document.getElementById('exportCsvBtn').addEventListener('click', exportGamesCsv);
 
   document.getElementById('resetDataBtn').addEventListener('click', () => {
     closeModal('profileModalBackdrop');
@@ -2194,8 +3222,15 @@ function wireEvents() {
     game.sessions = [session, ...(Array.isArray(game.sessions) ? game.sessions : [])];
     game.hours = Math.round((Number(game.hours || 0) + hours) * 10) / 10;
     game.progress = progress;
-    if (progress === 100) game.status = 'Completed';
-    else if (game.status === 'Backlog') game.status = 'Playing';
+    if (progress === 100) {
+      game.status = 'Completed';
+      game.completedAt = Date.now();
+    } else if (game.status === 'Backlog') {
+      game.status = 'Playing';
+      game.completedAt = 0;
+    } else if (game.status === 'Completed' && progress < 100) {
+      game.completedAt = 0;
+    }
     game.updatedAt = Date.now();
 
     document.getElementById('sessionNoteInput').value = '';
@@ -2277,6 +3312,8 @@ function wireEvents() {
       customCoverDataUrl: '',
       notes: `Discovered via ${st.streamer} on ${st.platform}.`,
       sessions: [],
+      checklist: [],
+      completedAt: 0,
       updatedAt: Date.now()
     });
     saveState();
