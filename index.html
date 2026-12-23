@@ -370,6 +370,9 @@
             <button type="button" class="btn btn-secondary btn-sm shelf-manage-btn" id="manageShelvesBtn" title="Create or manage custom shelves">
               <span>+ Shelf</span>
             </button>
+            <button type="button" class="btn btn-secondary btn-sm steam-import-trigger-btn" id="librarySteamImportBtn" title="Import public games from Steam Web API">
+              <span>Steam Import</span>
+            </button>
           </div>
         </div>
 
@@ -594,6 +597,7 @@
               <span>Import JSON</span>
             </label>
             <button type="button" class="btn btn-secondary btn-sm" id="openCsvImportBtn">Import CSV</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="openSteamImportBtn">Import Steam</button>
             <button type="button" class="btn btn-secondary btn-sm" id="openSyncDiffBtn">Backup Diff</button>
             <button type="button" class="btn btn-secondary btn-sm" id="exportDataBtn">Export JSON</button>
             <button type="button" class="btn btn-secondary btn-sm" id="exportCsvBtn">Export CSV</button>
@@ -1114,6 +1118,161 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-close-modal="csvImportModalBackdrop">Cancel</button>
         <button type="button" class="btn btn-primary" id="csvConfirmImportBtn" disabled>Import Games</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Steam Library Import Wizard Modal -->
+  <div class="modal-backdrop" id="steamImportModalBackdrop" hidden>
+    <div class="modal-panel modal-panel--lg" role="dialog" aria-modal="true" aria-labelledby="steamImportTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="steamImportTitle">Steam Library Import Wizard</h2>
+          <p class="modal-subtitle">Fetch a public Steam library via Web API, map playtime to statuses, and save into local storage.</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="steamImportModalBackdrop" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="steam-wizard-body">
+        <form id="steamLookupForm" class="steam-lookup-form" novalidate autocomplete="off">
+          <input
+            type="text"
+            id="steamIdInput"
+            maxlength="200"
+            placeholder="SteamID64, custom URL handle, or steamcommunity.com/id/..."
+            aria-label="Steam ID or Steam profile URL"
+          />
+          <button type="submit" class="btn btn-primary btn-sm" id="steamFetchBtn">Fetch Library</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="steamLoadSampleBtn">Sample Steam Library</button>
+        </form>
+
+        <div class="steam-fetch-status" id="steamFetchStatus" role="status" aria-live="polite">
+          Enter a public SteamID64 or vanity handle, or test with the sample Steam library.
+        </div>
+
+        <details class="csv-paste-details" id="steamPasteDetails">
+          <summary>Or paste Steam GetOwnedGames JSON response</summary>
+          <textarea
+            id="steamJsonPasteInput"
+            rows="3"
+            placeholder='{"response":{"games":[{"appid":620,"name":"Portal 2","playtime_forever":840}]}}'
+          ></textarea>
+          <div class="csv-paste-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="steamParseJsonBtn">Load JSON</button>
+          </div>
+        </details>
+
+        <div class="steam-profile-banner" id="steamProfileBanner" hidden>
+          <div class="steam-profile-ident">
+            <div class="steam-profile-avatar" id="steamProfileAvatar"></div>
+            <div class="steam-profile-meta">
+              <strong id="steamProfileName">Steam Player</strong>
+              <span id="steamProfileSub">SteamID64</span>
+            </div>
+          </div>
+          <div class="steam-profile-stats" id="steamProfileStats"></div>
+        </div>
+
+        <div id="steamMappingSection" class="csv-mapping-section" hidden>
+          <div class="steam-options-grid">
+            <label class="form-field">
+              <span>Duplicate Titles</span>
+              <select id="steamDuplicatePolicy">
+                <option value="skip">Skip existing games</option>
+                <option value="update">Update existing hours &amp; status</option>
+                <option value="allow">Import as separate copy</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Minimum Playtime</span>
+              <select id="steamMinMinutesSelect">
+                <option value="0">All owned games (0m+)</option>
+                <option value="1">Any playtime (&gt; 0m)</option>
+                <option value="60">1+ hours</option>
+                <option value="300">5+ hours</option>
+                <option value="600">10+ hours</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Unplayed Games (0h)</span>
+              <select id="steamUnplayedStatus">
+                <option value="Backlog">Backlog</option>
+                <option value="Paused">Paused</option>
+                <option value="Playing">Playing</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Played Games Default</span>
+              <select id="steamPlayedStatus">
+                <option value="Backlog">Backlog</option>
+                <option value="Playing">Playing</option>
+                <option value="Completed">Completed</option>
+                <option value="Paused">Paused</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Assign to Shelf</span>
+              <select id="steamTargetShelfSelect">
+                <option value="">None</option>
+              </select>
+            </label>
+            <label class="form-field">
+              <span>Tags to Apply</span>
+              <input type="text" id="steamTagsInput" maxlength="100" value="Steam" placeholder="e.g. Steam, PC" />
+            </label>
+          </div>
+
+          <div class="steam-rule-toggles">
+            <label class="steam-toggle-chip">
+              <input type="checkbox" id="steamRecentPlayingToggle" checked />
+              <span>Recently played (2 wks) → Playing</span>
+            </label>
+            <label class="steam-toggle-chip">
+              <input type="checkbox" id="steamHighHoursCompletedToggle" />
+              <span>25+ hours → Completed</span>
+            </label>
+          </div>
+
+          <div class="steam-preview-toolbar">
+            <div class="steam-preview-filter">
+              <input
+                type="search"
+                id="steamFilterInput"
+                placeholder="Filter fetched games..."
+                aria-label="Filter fetched Steam games"
+                autocomplete="off"
+              />
+              <button type="button" class="link-btn-inline" id="steamSelectAllBtn">Select visible</button>
+              <button type="button" class="link-btn-inline" id="steamDeselectAllBtn">Clear</button>
+            </div>
+            <span class="helper-text" id="steamPreviewSummary"></span>
+          </div>
+
+          <div class="csv-preview-table-wrap steam-preview-table-wrap">
+            <table class="csv-preview-table steam-preview-table">
+              <thead>
+                <tr>
+                  <th class="steam-col-check">Pick</th>
+                  <th>Game</th>
+                  <th>Hours</th>
+                  <th>Status</th>
+                  <th>Est. %</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="steamPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="steamImportModalBackdrop">Cancel</button>
+        <button type="button" class="btn btn-primary" id="steamConfirmImportBtn" disabled>Import Games</button>
       </div>
     </div>
   </div>

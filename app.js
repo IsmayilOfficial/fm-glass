@@ -974,6 +974,7 @@ let ui = {
   cmdQuery: '',
   cmdSelectedIndex: 0,
   csvWizard: null,
+  steamWizard: null,
   diffWizard: null,
   selectMode: false,
   selectedGameIds: [],
@@ -7762,6 +7763,7 @@ function closeAllModals() {
     'commandPaletteBackdrop',
     'shelfManagerModalBackdrop',
     'csvImportModalBackdrop',
+    'steamImportModalBackdrop',
     'syncDiffModalBackdrop',
     'focusOverlayBackdrop',
     'releaseModalBackdrop',
@@ -8926,6 +8928,15 @@ function getCommandPaletteItems(query) {
       run: () => openCsvImportModal()
     },
     {
+      id: 'act-steam-import',
+      group: 'Actions',
+      title: 'Import Steam Library',
+      subtitle: 'Fetch public Steam library via Web API and map to backlog',
+      badge: 'Steam',
+      keywords: 'steam import pc library api backlog webapi',
+      run: () => openSteamImportModal()
+    },
+    {
       id: 'act-sync-diff',
       group: 'Actions',
       title: 'Local Sync & Backup Diff Inspector',
@@ -9612,6 +9623,632 @@ function openCsvImportModal() {
   openModal('csvImportModalBackdrop');
 }
 
+// ---------- Steam Library Import Wizard ----------
+
+const SAMPLE_STEAM_LIBRARY_PAYLOAD = {
+  profile: {
+    steamId: '76561198000000042',
+    personaName: 'Gordon_Glass',
+    privacyState: 'public',
+    avatarUrl: '',
+    profileUrl: 'https://steamcommunity.com/profiles/76561198000000042'
+  },
+  source: 'sample',
+  games: [
+    { appId: 1145360, name: 'Hades', playtimeMinutes: 2640, playtime2WeeksMinutes: 190 },
+    { appId: 620, name: 'Portal 2', playtimeMinutes: 980, playtime2WeeksMinutes: 0 },
+    { appId: 367520, name: 'Hollow Knight', playtimeMinutes: 1890, playtime2WeeksMinutes: 0 },
+    { appId: 2379780, name: 'Balatro', playtimeMinutes: 1420, playtime2WeeksMinutes: 310 },
+    { appId: 413150, name: 'Stardew Valley', playtimeMinutes: 45, playtime2WeeksMinutes: 0 },
+    { appId: 1091500, name: 'Cyberpunk 2077', playtimeMinutes: 0, playtime2WeeksMinutes: 0 },
+    { appId: 1172470, name: 'Disco Elysium - The Final Cut', playtimeMinutes: 0, playtime2WeeksMinutes: 0 }
+  ]
+};
+
+function isSafeSteamImageUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host.endsWith('.steamstatic.com') ||
+      host.endsWith('.steampowered.com') ||
+      host === 'avatars.steamstatic.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function setSteamFetchStatus(message, tone = 'neutral') {
+  const el = document.getElementById('steamFetchStatus');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.remove('is-error', 'is-success', 'is-loading');
+  if (tone === 'error' || tone === 'success' || tone === 'loading') {
+    el.classList.add(`is-${tone}`);
+  }
+}
+
+function parseSteamJsonInput(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) {
+    throw new Error('Paste a Steam GetOwnedGames JSON payload first.');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('Invalid JSON syntax. Paste the full JSON object from GetOwnedGames.');
+  }
+  const rawGames = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.response?.games)
+      ? parsed.response.games
+      : Array.isArray(parsed?.games)
+        ? parsed.games
+        : null;
+  if (!rawGames || rawGames.length === 0) {
+    throw new Error('No games array found in JSON (expected response.games or games).');
+  }
+  const games = rawGames
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null;
+      const appId = Number(item.appid ?? item.appId);
+      if (!Number.isInteger(appId) || appId <= 0) return null;
+      const name = String(item.name || '').trim() || `Steam App ${appId}`;
+      const playtimeMinutes = Math.max(0, Math.round(Number(item.playtime_forever ?? item.playtimeMinutes) || 0));
+      const playtime2WeeksMinutes = Math.max(0, Math.round(Number(item.playtime_2weeks ?? item.playtime2WeeksMinutes) || 0));
+      const iconHash = typeof item.img_icon_url === 'string' && /^[a-f0-9]{16,64}$/i.test(item.img_icon_url)
+        ? item.img_icon_url
+        : '';
+      const rawIcon = item.iconUrl
+        || (iconHash ? `https://media.steampowered.com/steamcommunity/public/images/apps/${appId}/${iconHash}.jpg` : '');
+      return {
+        appId,
+        name: name.slice(0, 100),
+        playtimeMinutes,
+        playtime2WeeksMinutes,
+        iconUrl: isSafeSteamImageUrl(rawIcon) ? rawIcon : ''
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes || a.name.localeCompare(b.name));
+
+  if (games.length === 0) {
+    throw new Error('No valid Steam app entries (with numeric appid) were found.');
+  }
+
+  return {
+    profile: parsed.profile || {
+      steamId: String(parsed.steamId || 'JSON Import'),
+      personaName: String(parsed.personaName || 'Pasted Steam Library'),
+      privacyState: 'public',
+      avatarUrl: ''
+    },
+    source: 'json-paste',
+    games
+  };
+}
+
+function loadSteamPayloadIntoWizard(payload) {
+  const games = Array.isArray(payload?.games) ? payload.games : [];
+  const pasteDetails = document.getElementById('steamPasteDetails');
+  if (pasteDetails) pasteDetails.open = false;
+  const dupSel = document.getElementById('steamDuplicatePolicy');
+  const minSel = document.getElementById('steamMinMinutesSelect');
+  const unplayedSel = document.getElementById('steamUnplayedStatus');
+  const playedSel = document.getElementById('steamPlayedStatus');
+  const shelfSel = document.getElementById('steamTargetShelfSelect');
+  const tagsInput = document.getElementById('steamTagsInput');
+  const recentToggle = document.getElementById('steamRecentPlayingToggle');
+  const highHoursToggle = document.getElementById('steamHighHoursCompletedToggle');
+  const filterInput = document.getElementById('steamFilterInput');
+
+  ui.steamWizard = {
+    profile: payload.profile || null,
+    source: payload.source || 'steam-web-api',
+    totalCount: Number(payload.totalCount) || games.length,
+    truncated: Boolean(payload.truncated),
+    games,
+    selectedAppIds: new Set(games.map((g) => g.appId)),
+    statusOverrides: {},
+    filterText: filterInput?.value || '',
+    duplicatePolicy: dupSel?.value || 'skip',
+    minMinutes: Number(minSel?.value) || 0,
+    unplayedStatus: unplayedSel?.value || 'Backlog',
+    playedStatus: playedSel?.value || 'Backlog',
+    targetShelfId: shelfSel?.value || '',
+    extraTagsRaw: tagsInput?.value ?? 'Steam',
+    recentAsPlaying: recentToggle ? recentToggle.checked : true,
+    highHoursAsCompleted: highHoursToggle ? highHoursToggle.checked : false
+  };
+
+  renderSteamWizard();
+}
+
+function computeSteamMappedRow(game, wiz, existingMaps) {
+  const hours = Math.round((Math.max(0, Number(game.playtimeMinutes) || 0) / 60) * 10) / 10;
+  let mappedStatus = wiz.playedStatus || 'Backlog';
+  if (wiz.statusOverrides[game.appId]) {
+    mappedStatus = wiz.statusOverrides[game.appId];
+  } else if (wiz.recentAsPlaying && (game.playtime2WeeksMinutes || 0) > 0) {
+    mappedStatus = 'Playing';
+  } else if (wiz.highHoursAsCompleted && hours >= 25) {
+    mappedStatus = 'Completed';
+  } else if ((game.playtimeMinutes || 0) === 0) {
+    mappedStatus = wiz.unplayedStatus || 'Backlog';
+  }
+
+  let progress = 0;
+  if (mappedStatus === 'Completed') progress = 100;
+  else if (mappedStatus === 'Playing') progress = hours > 0 ? Math.min(85, Math.max(10, Math.round(hours * 3))) : 5;
+  else if (mappedStatus === 'Paused') progress = hours > 0 ? Math.min(75, Math.max(10, Math.round(hours * 2.5))) : 0;
+  else progress = hours > 0 ? Math.min(35, Math.max(5, Math.round(hours * 2))) : 0;
+
+  const existing = existingMaps.byAppId.get(String(game.appId)) || existingMaps.byTitle.get(game.name.toLowerCase()) || null;
+  const isSelected = wiz.selectedAppIds.has(game.appId);
+  let action = 'Import';
+  let tone = 'import';
+  if (!isSelected) {
+    action = 'Deselected';
+    tone = 'skip';
+  } else if (existing) {
+    if (wiz.duplicatePolicy === 'update') {
+      action = 'Update';
+      tone = 'update';
+    } else if (wiz.duplicatePolicy === 'allow') {
+      action = 'Import Copy';
+      tone = 'import';
+    } else {
+      action = 'Skip';
+      tone = 'skip';
+    }
+  }
+
+  return { game, hours, mappedStatus, progress, existing, isSelected, action, tone };
+}
+
+function buildExistingSteamMaps() {
+  const byTitle = new Map();
+  const byAppId = new Map();
+  state.games.forEach((g) => {
+    byTitle.set(g.title.toLowerCase(), g);
+    const match = String(g.notes || '').match(/Steam AppID\s+(\d+)/i);
+    if (match) byAppId.set(match[1], g);
+  });
+  return { byTitle, byAppId };
+}
+
+function getFilteredSteamGames(wiz) {
+  if (!wiz) return [];
+  const minMins = Math.max(0, Number(wiz.minMinutes) || 0);
+  const query = String(wiz.filterText || '').trim().toLowerCase();
+  return wiz.games.filter((g) => {
+    if ((g.playtimeMinutes || 0) < minMins) return false;
+    if (query && !g.name.toLowerCase().includes(query) && !String(g.appId).includes(query)) return false;
+    return true;
+  });
+}
+
+function renderSteamWizard() {
+  const banner = document.getElementById('steamProfileBanner');
+  const avatarBox = document.getElementById('steamProfileAvatar');
+  const nameEl = document.getElementById('steamProfileName');
+  const subEl = document.getElementById('steamProfileSub');
+  const statsEl = document.getElementById('steamProfileStats');
+  const section = document.getElementById('steamMappingSection');
+  const shelfSelect = document.getElementById('steamTargetShelfSelect');
+  const confirmBtn = document.getElementById('steamConfirmImportBtn');
+
+  const wiz = ui.steamWizard;
+  if (!wiz || !section || !confirmBtn) {
+    if (banner) banner.hidden = true;
+    if (section) section.hidden = true;
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Import Games';
+    }
+    return;
+  }
+
+  if (banner && wiz.profile) {
+    banner.hidden = false;
+    const persona = String(wiz.profile.personaName || wiz.profile.steamId || 'Steam User');
+    if (nameEl) nameEl.textContent = persona;
+    if (subEl) {
+      const idText = wiz.profile.steamId ? `SteamID: ${wiz.profile.steamId}` : 'Public Library';
+      subEl.textContent = wiz.truncated ? `${idText} · Top ${wiz.games.length} of ${wiz.totalCount}` : idText;
+    }
+    if (avatarBox) {
+      avatarBox.replaceChildren();
+      if (isSafeSteamImageUrl(wiz.profile.avatarUrl)) {
+        const img = document.createElement('img');
+        img.src = wiz.profile.avatarUrl;
+        img.alt = '';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => {
+          img.remove();
+          avatarBox.textContent = persona.slice(0, 2).toUpperCase();
+        });
+        avatarBox.append(img);
+      } else {
+        avatarBox.textContent = persona.slice(0, 2).toUpperCase();
+      }
+    }
+    if (statsEl) {
+      const totalHrs = Math.round((wiz.games.reduce((sum, g) => sum + (g.playtimeMinutes || 0), 0) / 60) * 10) / 10;
+      const countPill = document.createElement('span');
+      countPill.className = 'steam-stat-chip';
+      countPill.textContent = `${wiz.games.length} games`;
+      const hrsPill = document.createElement('span');
+      hrsPill.className = 'steam-stat-chip';
+      hrsPill.textContent = `${formatHoursLabel(totalHrs)} Steam total`;
+      statsEl.replaceChildren(countPill, hrsPill);
+    }
+  } else if (banner) {
+    banner.hidden = true;
+  }
+
+  if (shelfSelect) {
+    const prevVal = wiz.targetShelfId || '';
+    const existingSteamShelf = getShelves().find((s) => s.name.toLowerCase() === 'steam library');
+    const opts = [
+      Object.assign(document.createElement('option'), { value: '', textContent: 'None' })
+    ];
+    if (!existingSteamShelf) {
+      opts.push(Object.assign(document.createElement('option'), {
+        value: '__create_steam__',
+        textContent: 'Create "Steam Library" shelf'
+      }));
+    }
+    getShelves().forEach((s) => {
+      opts.push(Object.assign(document.createElement('option'), { value: s.id, textContent: s.name }));
+    });
+    shelfSelect.replaceChildren(...opts);
+    const valid = prevVal === '__create_steam__' || getShelves().some((s) => s.id === prevVal);
+    shelfSelect.value = valid ? prevVal : '';
+    wiz.targetShelfId = shelfSelect.value;
+  }
+
+  section.hidden = false;
+  renderSteamPreviewOnly();
+}
+
+function renderSteamPreviewOnly() {
+  const wiz = ui.steamWizard;
+  const previewBody = document.getElementById('steamPreviewBody');
+  const previewSummary = document.getElementById('steamPreviewSummary');
+  const confirmBtn = document.getElementById('steamConfirmImportBtn');
+  if (!wiz || !previewBody || !confirmBtn) return;
+
+  const filtered = getFilteredSteamGames(wiz);
+  const existingMaps = buildExistingSteamMaps();
+
+  let importCount = 0;
+  let updateCount = 0;
+  let skipCount = 0;
+
+  const rows = [];
+  filtered.forEach((game, idx) => {
+    const mapped = computeSteamMappedRow(game, wiz, existingMaps);
+    if (mapped.action === 'Import' || mapped.action === 'Import Copy') importCount += 1;
+    else if (mapped.action === 'Update') updateCount += 1;
+    else skipCount += 1;
+
+    if (idx >= 120) return;
+
+    const tr = document.createElement('tr');
+    if (!mapped.isSelected) tr.classList.add('is-row-deselected');
+
+    const pickTd = document.createElement('td');
+    pickTd.className = 'steam-col-check';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = mapped.isSelected;
+    cb.setAttribute('aria-label', `Include ${game.name}`);
+    cb.addEventListener('change', () => {
+      if (cb.checked) wiz.selectedAppIds.add(game.appId);
+      else wiz.selectedAppIds.delete(game.appId);
+      renderSteamPreviewOnly();
+    });
+    pickTd.append(cb);
+    tr.append(pickTd);
+
+    const titleTd = document.createElement('td');
+    const gameCell = document.createElement('div');
+    gameCell.className = 'steam-game-cell';
+    if (isSafeSteamImageUrl(game.iconUrl)) {
+      const thumb = document.createElement('img');
+      thumb.className = 'steam-game-thumb';
+      thumb.src = game.iconUrl;
+      thumb.alt = '';
+      thumb.loading = 'lazy';
+      thumb.referrerPolicy = 'no-referrer';
+      thumb.addEventListener('error', () => thumb.remove());
+      gameCell.append(thumb);
+    }
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'steam-game-title-wrap';
+    const titleStrong = document.createElement('strong');
+    titleStrong.textContent = game.name;
+    const subSpan = document.createElement('span');
+    subSpan.textContent = game.playtime2WeeksMinutes > 0
+      ? `AppID ${game.appId} · ${formatHoursLabel(Math.round((game.playtime2WeeksMinutes / 60) * 10) / 10)} past 2 wks`
+      : `AppID ${game.appId}`;
+    titleWrap.append(titleStrong, subSpan);
+    gameCell.append(titleWrap);
+    titleTd.append(gameCell);
+    tr.append(titleTd);
+
+    const hrsTd = document.createElement('td');
+    hrsTd.textContent = formatHoursLabel(mapped.hours);
+    tr.append(hrsTd);
+
+    const statusTd = document.createElement('td');
+    const statusSel = document.createElement('select');
+    statusSel.className = 'steam-inline-status-select';
+    statusSel.setAttribute('aria-label', `Status for ${game.name}`);
+    STATUSES.filter((st) => st !== 'All').forEach((st) => {
+      const opt = document.createElement('option');
+      opt.value = st;
+      opt.textContent = st;
+      statusSel.append(opt);
+    });
+    statusSel.value = mapped.mappedStatus;
+    statusSel.addEventListener('change', () => {
+      wiz.statusOverrides[game.appId] = statusSel.value;
+      renderSteamPreviewOnly();
+    });
+    statusTd.append(statusSel);
+    tr.append(statusTd);
+
+    const progTd = document.createElement('td');
+    progTd.textContent = `${mapped.progress}%`;
+    tr.append(progTd);
+
+    const actTd = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = `csv-action-badge is-${mapped.tone}`;
+    badge.textContent = mapped.action;
+    actTd.append(badge);
+    tr.append(actTd);
+
+    rows.push(tr);
+  });
+
+  if (rows.length === 0) {
+    const emptyTr = document.createElement('tr');
+    const emptyTd = document.createElement('td');
+    emptyTd.colSpan = 6;
+    emptyTd.className = 'steam-empty-row';
+    emptyTd.textContent = 'No Steam games match the current playtime or title filter.';
+    emptyTr.append(emptyTd);
+    rows.push(emptyTr);
+  }
+
+  previewBody.replaceChildren(...rows);
+
+  const actionable = importCount + updateCount;
+  if (previewSummary) {
+    const extraNote = filtered.length > 120 ? ` (showing first 120 of ${filtered.length})` : '';
+    previewSummary.textContent = `${importCount} new · ${updateCount} update · ${skipCount} skipped${extraNote}`;
+  }
+  confirmBtn.disabled = actionable === 0;
+  confirmBtn.textContent = actionable > 0
+    ? `Import ${actionable} ${actionable === 1 ? 'Game' : 'Games'}`
+    : 'Import Games';
+}
+
+async function fetchSteamLibraryFromApi(identifierRaw) {
+  const identifier = String(identifierRaw || '').trim();
+  if (!identifier) {
+    setSteamFetchStatus('Enter a SteamID64, custom URL handle, or steamcommunity.com profile URL.', 'error');
+    document.getElementById('steamIdInput')?.focus();
+    return;
+  }
+
+  const fetchBtn = document.getElementById('steamFetchBtn');
+  if (fetchBtn) {
+    fetchBtn.disabled = true;
+    fetchBtn.textContent = 'Fetching...';
+  }
+  setSteamFetchStatus('Contacting Steam Web API...', 'loading');
+
+  try {
+    const response = await fetch('./api/steam/library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.ok) {
+      const errMsg = data?.error || `Steam lookup failed (${response.status}).`;
+      setSteamFetchStatus(errMsg, 'error');
+      if (data?.profile && !data.games) {
+        ui.steamWizard = {
+          profile: data.profile,
+          source: 'profile-only',
+          totalCount: 0,
+          truncated: false,
+          games: [],
+          selectedAppIds: new Set(),
+          statusOverrides: {},
+          filterText: '',
+          duplicatePolicy: 'skip',
+          minMinutes: 0,
+          unplayedStatus: 'Backlog',
+          playedStatus: 'Backlog',
+          targetShelfId: '',
+          extraTagsRaw: 'Steam',
+          recentAsPlaying: true,
+          highHoursAsCompleted: false
+        };
+        renderSteamWizard();
+        const mapSec = document.getElementById('steamMappingSection');
+        if (mapSec) mapSec.hidden = true;
+      }
+      if (data?.code === 'STEAM_API_KEY_REQUIRED') {
+        const pasteDetails = document.getElementById('steamPasteDetails');
+        if (pasteDetails) pasteDetails.open = true;
+      }
+      return;
+    }
+
+    setSteamFetchStatus(
+      `Loaded ${data.games.length} public Steam ${data.games.length === 1 ? 'game' : 'games'} for ${data.profile?.personaName || identifier}.`,
+      'success'
+    );
+    loadSteamPayloadIntoWizard(data);
+  } catch {
+    setSteamFetchStatus('Network error reaching server /api/steam/library endpoint.', 'error');
+  } finally {
+    if (fetchBtn) {
+      fetchBtn.disabled = false;
+      fetchBtn.textContent = 'Fetch Library';
+    }
+  }
+}
+
+function commitSteamImport() {
+  const wiz = ui.steamWizard;
+  if (!wiz) return;
+
+  const filtered = getFilteredSteamGames(wiz);
+  const existingMaps = buildExistingSteamMaps();
+  const candidates = filtered
+    .map((g) => computeSteamMappedRow(g, wiz, existingMaps))
+    .filter((m) => m.action === 'Import' || m.action === 'Import Copy' || m.action === 'Update');
+
+  if (candidates.length === 0) {
+    showToast('Select at least one Steam game to import');
+    return;
+  }
+
+  pushUndoSnapshot(`Steam library import (${candidates.length} games)`);
+
+  let resolvedShelfId = wiz.targetShelfId || '';
+  if (resolvedShelfId === '__create_steam__') {
+    const existingShelf = getShelves().find((s) => s.name.toLowerCase() === 'steam library');
+    if (existingShelf) {
+      resolvedShelfId = existingShelf.id;
+    } else {
+      const createdShelf = {
+        id: `shelf-steam-${Date.now().toString(36)}`,
+        name: 'Steam Library',
+        color: 'cobalt'
+      };
+      state.shelves = [...getShelves(), createdShelf];
+      resolvedShelfId = createdShelf.id;
+    }
+  }
+
+  const extraTags = normalizeTagsList(String(wiz.extraTagsRaw || '').split(/[,;|]/));
+  const coverIds = PRESET_COVERS.map((c) => c.id);
+  let added = 0;
+  let updated = 0;
+
+  candidates.forEach((item, idx) => {
+    const { game, hours, mappedStatus, progress, existing, action } = item;
+    const appIdNote = `Steam AppID ${game.appId}`;
+
+    if (action === 'Update' && existing) {
+      existing.platform = 'PC';
+      existing.hours = Math.max(Number(existing.hours) || 0, hours);
+      existing.status = mappedStatus;
+      existing.progress = mappedStatus === 'Completed' ? 100 : Math.max(Number(existing.progress) || 0, progress);
+      if (extraTags.length > 0) {
+        existing.tags = normalizeTagsList([...(existing.tags || []), ...extraTags]);
+      }
+      if (!existing.notes) existing.notes = appIdNote;
+      if (resolvedShelfId && !(existing.shelfIds || []).includes(resolvedShelfId)) {
+        existing.shelfIds = [...(existing.shelfIds || []), resolvedShelfId];
+      }
+      if (mappedStatus === 'Completed' && !existing.completedAt) existing.completedAt = Date.now();
+      existing.updatedAt = Date.now();
+      updated += 1;
+      return;
+    }
+
+    const coverId = coverIds[idx % coverIds.length] || 'cover-cyan';
+    state.games.unshift({
+      id: `game-steam-${game.appId}-${Date.now().toString(36)}-${idx}`,
+      title: game.name,
+      platform: 'PC',
+      genre: 'PC / Steam',
+      status: mappedStatus,
+      priority: mappedStatus === 'Backlog' ? 'Normal' : 'High',
+      progress,
+      hours,
+      rating: 0,
+      coverId,
+      customCoverDataUrl: '',
+      notes: appIdNote,
+      tags: extraTags.length > 0 ? [...extraTags] : ['Steam'],
+      shelfIds: resolvedShelfId ? [resolvedShelfId] : [],
+      checklist: [],
+      sessions: [],
+      journal: [],
+      completedAt: mappedStatus === 'Completed' ? Date.now() : 0,
+      updatedAt: Date.now()
+    });
+    added += 1;
+  });
+
+  if (added + updated === 0) {
+    undoStack.pop();
+    showToast('No games matched your import settings');
+    return;
+  }
+
+  saveState();
+  closeModal('steamImportModalBackdrop');
+  ui.steamWizard = null;
+  if (resolvedShelfId) {
+    ui.tab = 'library';
+    ui.librarySubView = 'collection';
+    ui.shelfFilter = resolvedShelfId;
+  } else {
+    ui.tab = 'library';
+    ui.librarySubView = 'collection';
+  }
+  renderApp();
+  showUndoToast(`Steam library synced: ${added} added, ${updated} updated`);
+}
+
+function openSteamImportModal() {
+  ui.steamWizard = null;
+  const idInput = document.getElementById('steamIdInput');
+  const pasteDetails = document.getElementById('steamPasteDetails');
+  const pasteBox = document.getElementById('steamJsonPasteInput');
+  const filterInput = document.getElementById('steamFilterInput');
+  const tagsInput = document.getElementById('steamTagsInput');
+  const dupSel = document.getElementById('steamDuplicatePolicy');
+  const minSel = document.getElementById('steamMinMinutesSelect');
+  const unplayedSel = document.getElementById('steamUnplayedStatus');
+  const playedSel = document.getElementById('steamPlayedStatus');
+  const recentToggle = document.getElementById('steamRecentPlayingToggle');
+  const highHoursToggle = document.getElementById('steamHighHoursCompletedToggle');
+
+  if (idInput) idInput.value = '';
+  if (pasteDetails) pasteDetails.open = false;
+  if (pasteBox) pasteBox.value = '';
+  if (filterInput) filterInput.value = '';
+  if (tagsInput) tagsInput.value = 'Steam';
+  if (dupSel) dupSel.value = 'skip';
+  if (minSel) minSel.value = '0';
+  if (unplayedSel) unplayedSel.value = 'Backlog';
+  if (playedSel) playedSel.value = 'Backlog';
+  if (recentToggle) recentToggle.checked = true;
+  if (highHoursToggle) highHoursToggle.checked = false;
+
+  setSteamFetchStatus('Enter a public SteamID64 or vanity handle, or test with the sample Steam library.');
+  renderSteamWizard();
+  openModal('steamImportModalBackdrop');
+  setTimeout(() => idInput?.focus(), 20);
+}
+
 // ---------- Local Multi-Tab Sync & Backup Diff Inspector ----------
 
 function pruneStalePeers() {
@@ -10191,6 +10828,17 @@ function wireEvents() {
       closeModal('profileModalBackdrop');
       openCsvImportModal();
     });
+  }
+  const openSteamBtn = document.getElementById('openSteamImportBtn');
+  if (openSteamBtn) {
+    openSteamBtn.addEventListener('click', () => {
+      closeModal('profileModalBackdrop');
+      openSteamImportModal();
+    });
+  }
+  const libSteamBtn = document.getElementById('librarySteamImportBtn');
+  if (libSteamBtn) {
+    libSteamBtn.addEventListener('click', openSteamImportModal);
   }
   const openDiffBtn = document.getElementById('openSyncDiffBtn');
   if (openDiffBtn) {
@@ -10867,6 +11515,145 @@ function wireEvents() {
   const csvConfirmBtn = document.getElementById('csvConfirmImportBtn');
   if (csvConfirmBtn) {
     csvConfirmBtn.addEventListener('click', commitCsvImport);
+  }
+
+  // Steam Library Import Wizard handlers
+  const steamLookupForm = document.getElementById('steamLookupForm');
+  if (steamLookupForm) {
+    steamLookupForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inputEl = document.getElementById('steamIdInput');
+      fetchSteamLibraryFromApi(inputEl?.value || '');
+    });
+  }
+
+  const steamLoadSampleBtn = document.getElementById('steamLoadSampleBtn');
+  if (steamLoadSampleBtn) {
+    steamLoadSampleBtn.addEventListener('click', () => {
+      const idEl = document.getElementById('steamIdInput');
+      if (idEl && !idEl.value.trim()) idEl.value = 'gordon_glass';
+      setSteamFetchStatus('Loaded sample Steam library (7 PC titles). Adjust mapping rules and preview below.', 'success');
+      loadSteamPayloadIntoWizard(SAMPLE_STEAM_LIBRARY_PAYLOAD);
+    });
+  }
+
+  const steamParseJsonBtn = document.getElementById('steamParseJsonBtn');
+  if (steamParseJsonBtn) {
+    steamParseJsonBtn.addEventListener('click', () => {
+      const pasteBox = document.getElementById('steamJsonPasteInput');
+      try {
+        const parsedPayload = parseSteamJsonInput(pasteBox?.value || '');
+        setSteamFetchStatus(
+          `Loaded ${parsedPayload.games.length} Steam ${parsedPayload.games.length === 1 ? 'game' : 'games'} from pasted JSON.`,
+          'success'
+        );
+        loadSteamPayloadIntoWizard(parsedPayload);
+      } catch (err) {
+        setSteamFetchStatus(err.message || 'Could not parse Steam JSON.', 'error');
+      }
+    });
+  }
+
+  const steamDupSel = document.getElementById('steamDuplicatePolicy');
+  if (steamDupSel) {
+    steamDupSel.addEventListener('change', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.duplicatePolicy = steamDupSel.value;
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamMinSel = document.getElementById('steamMinMinutesSelect');
+  if (steamMinSel) {
+    steamMinSel.addEventListener('change', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.minMinutes = Number(steamMinSel.value) || 0;
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamUnplayedSel = document.getElementById('steamUnplayedStatus');
+  if (steamUnplayedSel) {
+    steamUnplayedSel.addEventListener('change', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.unplayedStatus = steamUnplayedSel.value;
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamPlayedSel = document.getElementById('steamPlayedStatus');
+  if (steamPlayedSel) {
+    steamPlayedSel.addEventListener('change', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.playedStatus = steamPlayedSel.value;
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamShelfSel = document.getElementById('steamTargetShelfSelect');
+  if (steamShelfSel) {
+    steamShelfSel.addEventListener('change', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.targetShelfId = steamShelfSel.value;
+    });
+  }
+
+  const steamTagsInput = document.getElementById('steamTagsInput');
+  if (steamTagsInput) {
+    steamTagsInput.addEventListener('input', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.extraTagsRaw = steamTagsInput.value;
+    });
+  }
+
+  const steamRecentToggle = document.getElementById('steamRecentPlayingToggle');
+  if (steamRecentToggle) {
+    steamRecentToggle.addEventListener('change', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.recentAsPlaying = steamRecentToggle.checked;
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamHighHoursToggle = document.getElementById('steamHighHoursCompletedToggle');
+  if (steamHighHoursToggle) {
+    steamHighHoursToggle.addEventListener('change', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.highHoursAsCompleted = steamHighHoursToggle.checked;
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamFilterInput = document.getElementById('steamFilterInput');
+  if (steamFilterInput) {
+    steamFilterInput.addEventListener('input', () => {
+      if (!ui.steamWizard) return;
+      ui.steamWizard.filterText = steamFilterInput.value;
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamSelectAllBtn = document.getElementById('steamSelectAllBtn');
+  if (steamSelectAllBtn) {
+    steamSelectAllBtn.addEventListener('click', () => {
+      if (!ui.steamWizard) return;
+      getFilteredSteamGames(ui.steamWizard).forEach((g) => ui.steamWizard.selectedAppIds.add(g.appId));
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamDeselectAllBtn = document.getElementById('steamDeselectAllBtn');
+  if (steamDeselectAllBtn) {
+    steamDeselectAllBtn.addEventListener('click', () => {
+      if (!ui.steamWizard) return;
+      getFilteredSteamGames(ui.steamWizard).forEach((g) => ui.steamWizard.selectedAppIds.delete(g.appId));
+      renderSteamPreviewOnly();
+    });
+  }
+
+  const steamConfirmBtn = document.getElementById('steamConfirmImportBtn');
+  if (steamConfirmBtn) {
+    steamConfirmBtn.addEventListener('click', commitSteamImport);
   }
 
   // Local Sync & Backup Diff Modal events
