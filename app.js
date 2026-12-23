@@ -199,6 +199,7 @@ function createDefaultState() {
     preferences: {
       theme: 'light',
       accent: 'cyan',
+      viewMode: 'list',
       goals: {
         monthlyHours: 25,
         monthlyCompleted: 2
@@ -208,6 +209,7 @@ function createDefaultState() {
       backupReminderDismissedAt: 0,
       changesSinceBackup: 0
     },
+    activeTimer: null,
     achievements: {
       unlocked: {}
     },
@@ -496,16 +498,33 @@ function evaluateAchievements(options = {}) {
   return newlyUnlocked;
 }
 
+function normalizeActiveTimer(raw, games) {
+  if (!raw || typeof raw !== 'object' || typeof raw.gameId !== 'string') return null;
+  if (Array.isArray(games) && !games.some((g) => g.id === raw.gameId)) return null;
+  const elapsedMs = Math.max(0, Number(raw.elapsedMs) || 0);
+  const isRunning = Boolean(raw.isRunning);
+  const startedAt = isRunning ? (Number(raw.startedAt) || Date.now()) : 0;
+  return {
+    gameId: raw.gameId,
+    elapsedMs,
+    startedAt,
+    isRunning
+  };
+}
+
 function normalizeState(raw) {
   const defaults = createDefaultState();
   const rawTheme = raw?.preferences?.theme;
   const rawAccent = raw?.preferences?.accent;
+  const rawViewMode = raw?.preferences?.viewMode;
   const rawGoals = raw?.preferences?.goals;
+  const games = Array.isArray(raw?.games) ? raw.games.map(normalizeGame) : defaults.games;
   return {
     profile: { ...defaults.profile, ...(raw?.profile && typeof raw.profile === 'object' ? raw.profile : {}) },
     preferences: {
       theme: rawTheme === 'dark' ? 'dark' : 'light',
       accent: ACCENT_PRESETS.some((a) => a.id === rawAccent) ? rawAccent : 'cyan',
+      viewMode: rawViewMode === 'grid' ? 'grid' : 'list',
       goals: {
         monthlyHours: Math.max(1, Math.min(500, Math.round(Number(rawGoals?.monthlyHours) || 25))),
         monthlyCompleted: Math.max(1, Math.min(100, Math.round(Number(rawGoals?.monthlyCompleted) || 2)))
@@ -515,8 +534,9 @@ function normalizeState(raw) {
       backupReminderDismissedAt: Number(raw?.preferences?.backupReminderDismissedAt) || 0,
       changesSinceBackup: Math.max(0, Number(raw?.preferences?.changesSinceBackup) || 0)
     },
+    activeTimer: normalizeActiveTimer(raw?.activeTimer, games),
     achievements: normalizeAchievements(raw?.achievements),
-    games: Array.isArray(raw?.games) ? raw.games.map(normalizeGame) : defaults.games,
+    games,
     followedStreamIds: Array.isArray(raw?.followedStreamIds)
       ? raw.followedStreamIds.filter((id) => typeof id === 'string')
       : defaults.followedStreamIds,
@@ -802,6 +822,8 @@ function createIconSvg(kind) {
       check: ['M20 6 9 17l-5-5'],
       history: ['M3 12a9 9 0 1 0 3-6.7L3 8', 'M3 3v5h5', 'M12 7v5l3 2'],
       play: ['M6 4l14 8-14 8z'],
+      pause: ['M7 4h4v16H7z', 'M13 4h4v16h-4z'],
+      timer: ['M10 2h4', 'M12 14l3-3'],
       sun: ['M12 4v2', 'M12 18v2', 'M4.93 4.93l1.41 1.41', 'M17.66 17.66l1.41 1.41', 'M2 12h2', 'M20 12h2', 'M6.34 17.66l-1.41 1.41', 'M19.07 4.93l-1.41 1.41'],
       moon: ['M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z'],
       star: ['M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z'],
@@ -812,6 +834,12 @@ function createIconSvg(kind) {
       circle.setAttribute('cx', '12');
       circle.setAttribute('cy', '12');
       circle.setAttribute('r', '4');
+      svg.append(circle);
+    } else if (kind === 'timer') {
+      const circle = document.createElementNS(ns, 'circle');
+      circle.setAttribute('cx', '12');
+      circle.setAttribute('cy', '14');
+      circle.setAttribute('r', '8');
       svg.append(circle);
     }
     (paths[kind] || []).forEach((d) => {
@@ -931,11 +959,31 @@ const dom = {
   sidebarBadgesBtn: document.getElementById('sidebarBadgesBtn'),
   sidebarBadgesIcons: document.getElementById('sidebarBadgesIcons'),
   sidebarBadgesLabel: document.getElementById('sidebarBadgesLabel'),
+  sidebarGoalsBtn: document.getElementById('sidebarGoalsBtn'),
+  sidebarGoalsMonth: document.getElementById('sidebarGoalsMonth'),
+  sidebarGoalsDays: document.getElementById('sidebarGoalsDays'),
+  sidebarHoursRing: document.getElementById('sidebarHoursRing'),
+  sidebarHoursVal: document.getElementById('sidebarHoursVal'),
+  sidebarCompletedRing: document.getElementById('sidebarCompletedRing'),
+  sidebarCompletedVal: document.getElementById('sidebarCompletedVal'),
   achievementToast: document.getElementById('achievementToast'),
   achievementToastEmblem: document.getElementById('achievementToastEmblem'),
   achievementToastTitle: document.getElementById('achievementToastTitle'),
   achievementToastDesc: document.getElementById('achievementToastDesc'),
   d3Tooltip: document.getElementById('d3ChartTooltip'),
+  activeSessionStrip: document.getElementById('activeSessionStrip'),
+  sessionLiveDot: document.getElementById('sessionLiveDot'),
+  sessionStripCover: document.getElementById('sessionStripCover'),
+  sessionStripTitle: document.getElementById('sessionStripTitle'),
+  sessionStripState: document.getElementById('sessionStripState'),
+  sessionStripClock: document.getElementById('sessionStripClock'),
+  sessionPauseBtn: document.getElementById('sessionPauseBtn'),
+  sessionFinishBtn: document.getElementById('sessionFinishBtn'),
+  sessionDiscardBtn: document.getElementById('sessionDiscardBtn'),
+  viewModeToggle: document.getElementById('viewModeToggle'),
+  installAppBtn: document.getElementById('installAppBtn'),
+  installAppLabel: document.getElementById('installAppLabel'),
+  offlinePill: document.getElementById('offlinePill'),
   toast: document.getElementById('toast'),
   toastMessage: document.getElementById('toastMessage'),
   toastActionBtn: document.getElementById('toastActionBtn')
@@ -1019,6 +1067,36 @@ function renderSidebar() {
     );
   }
 
+  const gStats = getMonthlyGoalStats();
+  if (dom.sidebarGoalsMonth) dom.sidebarGoalsMonth.textContent = `${gStats.monthShort} Goals`;
+  if (dom.sidebarGoalsDays) dom.sidebarGoalsDays.textContent = gStats.daysLeft === 1 ? '1 day left' : `${gStats.daysLeft}d left`;
+  if (dom.sidebarHoursRing) {
+    dom.sidebarHoursRing.replaceChildren(
+      createProgressRingSvg({
+        size: 36,
+        strokeWidth: 4,
+        pct: gStats.hoursPct,
+        colorVar: 'var(--range-2)',
+        label: `${Math.round(gStats.hoursPct)}%`,
+        compact: true
+      })
+    );
+  }
+  if (dom.sidebarHoursVal) dom.sidebarHoursVal.textContent = `${formatHoursLabel(gStats.monthHours)}/${gStats.hoursTarget}h`;
+  if (dom.sidebarCompletedRing) {
+    dom.sidebarCompletedRing.replaceChildren(
+      createProgressRingSvg({
+        size: 36,
+        strokeWidth: 4,
+        pct: gStats.completedPct,
+        colorVar: 'var(--goal-complete-ring)',
+        label: `${Math.round(gStats.completedPct)}%`,
+        compact: true
+      })
+    );
+  }
+  if (dom.sidebarCompletedVal) dom.sidebarCompletedVal.textContent = `${gStats.monthCompleted}/${gStats.completedTarget}`;
+
   renderAppearanceControls();
 
   document.querySelectorAll('[data-tab]').forEach((btn) => {
@@ -1096,6 +1174,15 @@ function renderToolbar() {
   dom.toolbarSection.hidden = isStatsTab;
   dom.statsStrip.hidden = !isGameTab;
   dom.sortWrap.hidden = !isGameTab;
+  if (dom.viewModeToggle) {
+    dom.viewModeToggle.hidden = !isGameTab;
+    const mode = state.preferences?.viewMode === 'grid' ? 'grid' : 'list';
+    dom.viewModeToggle.querySelectorAll('[data-view-mode]').forEach((btn) => {
+      const isAct = btn.dataset.viewMode === mode;
+      btn.classList.toggle('is-active', isAct);
+      btn.setAttribute('aria-pressed', String(isAct));
+    });
+  }
   dom.secondaryFilterRow.hidden = ui.tab !== 'library';
   dom.quickAddBar.hidden = !(isGameTab && ui.quickAddOpen);
   dom.toggleQuickAddBtn.hidden = !isGameTab;
@@ -1286,6 +1373,20 @@ function buildGameCard(game) {
   const actions = document.createElement('div');
   actions.className = 'card-actions';
 
+  const isTimerForThis = state.activeTimer?.gameId === game.id;
+  const isTimerRunning = isTimerForThis && state.activeTimer?.isRunning;
+  const timerBtn = document.createElement('button');
+  timerBtn.type = 'button';
+  timerBtn.className = `icon-btn timer-card-btn${isTimerForThis ? ' is-timing' : ''}`;
+  timerBtn.title = isTimerRunning ? 'Timer running (click to pause)' : isTimerForThis ? 'Resume play timer' : 'Start live play timer';
+  timerBtn.setAttribute('aria-label', isTimerRunning ? `Pause timer for ${game.title}` : `Start timer for ${game.title}`);
+  timerBtn.append(createIconSvg(isTimerRunning ? 'pause' : 'timer'));
+  timerBtn.addEventListener('click', () => {
+    if (isTimerForThis) toggleTimerPause();
+    else startGameTimer(game.id);
+  });
+  actions.append(timerBtn);
+
   const quickHourBtn = document.createElement('button');
   quickHourBtn.type = 'button';
   quickHourBtn.className = 'quick-hour-btn';
@@ -1425,9 +1526,14 @@ function renderGamesView(onlyActive) {
     return;
   }
 
+  const isGrid = state.preferences?.viewMode === 'grid';
   const list = document.createElement('div');
-  list.className = 'cards-list';
-  games.forEach((g) => list.append(buildGameCard(g)));
+  list.className = isGrid ? 'cards-list cards-grid' : 'cards-list';
+  games.forEach((g) => {
+    const card = buildGameCard(g);
+    if (isGrid) card.classList.add('card--grid');
+    list.append(card);
+  });
   dom.contentArea.replaceChildren(list);
 }
 
@@ -1878,13 +1984,25 @@ function renderStatsView() {
   });
   wrap.append(kpi);
 
-  // Monthly Goals Panel
+  // Monthly Goals Panel (Interactive Progress Rings)
+  const gStats = getMonthlyGoalStats();
   const goalsPanel = document.createElement('section');
-  goalsPanel.className = 'stats-panel';
+  goalsPanel.className = 'stats-panel monthly-goals-panel';
+  goalsPanel.id = 'monthlyGoalsPanel';
+
   const goalsHead = document.createElement('div');
   goalsHead.className = 'stats-panel-head';
+  const gTitleWrap = document.createElement('div');
+  gTitleWrap.className = 'achievements-title-wrap';
   const gTitle = document.createElement('h2');
-  gTitle.textContent = `${now.toLocaleDateString(undefined, { month: 'long' })} Goals`;
+  gTitle.textContent = `${gStats.monthName} Goals`;
+  const gMeta = document.createElement('span');
+  gMeta.className = 'stats-panel-meta';
+  gMeta.textContent = gStats.daysLeft === 1
+    ? '1 day left this month · Hover rings for pace'
+    : `${gStats.daysLeft} days left this month · Hover rings for pace`;
+  gTitleWrap.append(gTitle, gMeta);
+
   const editGoalsBtn = document.createElement('button');
   editGoalsBtn.type = 'button';
   editGoalsBtn.className = 'btn btn-secondary btn-sm';
@@ -1893,39 +2011,146 @@ function renderStatsView() {
     ui.editingGoals = !ui.editingGoals;
     renderStatsView();
   });
-  goalsHead.append(gTitle, editGoalsBtn);
+  goalsHead.append(gTitleWrap, editGoalsBtn);
 
-  const goalsGrid = document.createElement('div');
-  goalsGrid.className = 'goals-grid';
+  const ringsGrid = document.createElement('div');
+  ringsGrid.className = 'goal-rings-grid';
 
-  const hoursTarget = state.preferences.goals.monthlyHours;
-  const completedTarget = state.preferences.goals.monthlyCompleted;
-  [
-    ['Hours Logged This Month', `${formatHoursLabel(monthHours)} / ${hoursTarget}h`, Math.min(100, (monthHours / hoursTarget) * 100)],
-    ['Games Completed This Month', `${monthCompleted} / ${completedTarget}`, Math.min(100, (monthCompleted / completedTarget) * 100)]
-  ].forEach(([label, numbers, pct]) => {
-    const item = document.createElement('div');
-    item.className = 'goal-item';
-    const row = document.createElement('div');
-    row.className = 'goal-row';
-    const t = document.createElement('span');
-    t.className = 'goal-title';
-    t.textContent = label;
-    const n = document.createElement('span');
-    n.className = 'goal-numbers';
-    n.textContent = numbers;
-    row.append(t, n);
-    const track = document.createElement('div');
-    track.className = 'meter-track';
-    const fill = document.createElement('div');
-    fill.className = 'meter-fill';
-    fill.style.width = `${pct}%`;
-    track.append(fill);
-    item.append(row, track);
-    goalsGrid.append(item);
-  });
+  function buildGoalRingCard(cfg) {
+    const reached = cfg.pct >= 100;
+    const card = document.createElement('article');
+    card.className = `goal-ring-card${reached ? ' is-reached' : ''}`;
+    card.tabIndex = 0;
 
-  goalsPanel.append(goalsHead, goalsGrid);
+    const ringWrap = document.createElement('div');
+    ringWrap.className = 'goal-ring-visual';
+    const svg = createProgressRingSvg({
+      size: 112,
+      strokeWidth: 10,
+      pct: cfg.pct,
+      colorVar: cfg.colorVar,
+      label: reached ? '✓' : `${Math.round(cfg.pct)}%`,
+      subLabel: reached ? 'Done!' : cfg.centerSub,
+      ariaLabel: `${cfg.title}: ${cfg.numbers}, ${Math.round(cfg.pct)}% complete`
+    });
+    const centerVal = svg.querySelector('.goal-ring-val');
+    const centerSub = svg.querySelector('.goal-ring-sub');
+    const defaultVal = reached ? '✓' : `${Math.round(cfg.pct)}%`;
+    const defaultSub = reached ? 'Done!' : cfg.centerSub;
+
+    const showHover = () => {
+      card.classList.add('is-focused');
+      if (centerVal) centerVal.textContent = cfg.hoverVal;
+      if (centerSub) centerSub.textContent = cfg.hoverSub;
+    };
+    const clearHover = () => {
+      card.classList.remove('is-focused');
+      if (centerVal) centerVal.textContent = defaultVal;
+      if (centerSub) centerSub.textContent = defaultSub;
+    };
+
+    card.addEventListener('pointerenter', showHover);
+    card.addEventListener('pointerleave', clearHover);
+    card.addEventListener('focus', showHover);
+    card.addEventListener('blur', clearHover);
+    ringWrap.append(svg);
+
+    const copy = document.createElement('div');
+    copy.className = 'goal-ring-copy';
+    const titleEl = document.createElement('h3');
+    titleEl.className = 'goal-ring-title';
+    titleEl.textContent = cfg.title;
+    const numsEl = document.createElement('p');
+    numsEl.className = 'goal-ring-numbers';
+    numsEl.textContent = cfg.numbers;
+    const paceEl = document.createElement('p');
+    paceEl.className = `goal-ring-pace${reached ? ' is-reached' : ''}`;
+    paceEl.textContent = cfg.paceText;
+
+    const stepper = document.createElement('div');
+    stepper.className = 'goal-stepper';
+    const minusBtn = document.createElement('button');
+    minusBtn.type = 'button';
+    minusBtn.className = 'goal-step-btn';
+    minusBtn.textContent = cfg.decLabel;
+    minusBtn.setAttribute('aria-label', cfg.decAria);
+    minusBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cfg.onAdjust(-cfg.step);
+    });
+
+    const targetLbl = document.createElement('span');
+    targetLbl.className = 'goal-step-label';
+    targetLbl.textContent = `Target: ${cfg.targetText}`;
+
+    const plusBtn = document.createElement('button');
+    plusBtn.type = 'button';
+    plusBtn.className = 'goal-step-btn';
+    plusBtn.textContent = cfg.incLabel;
+    plusBtn.setAttribute('aria-label', cfg.incAria);
+    plusBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cfg.onAdjust(cfg.step);
+    });
+
+    stepper.append(minusBtn, targetLbl, plusBtn);
+    copy.append(titleEl, numsEl, paceEl, stepper);
+    card.append(ringWrap, copy);
+    return card;
+  }
+
+  ringsGrid.append(
+    buildGoalRingCard({
+      title: 'Monthly Playtime',
+      numbers: `${formatHoursLabel(gStats.monthHours)} / ${gStats.hoursTarget}h logged`,
+      pct: gStats.hoursPct,
+      colorVar: 'var(--range-2)',
+      centerSub: 'of target',
+      hoverVal: gStats.hoursLeft > 0 ? `${formatHoursLabel(gStats.hoursLeft)}` : '✓',
+      hoverSub: gStats.hoursLeft > 0 ? 'remaining' : 'Goal hit!',
+      paceText: gStats.hoursLeft > 0
+        ? `${formatHoursLabel(gStats.hoursLeft)} left · ~${formatHoursLabel(gStats.dailyPace)}/day pace`
+        : 'Monthly playtime target reached!',
+      step: 5,
+      decLabel: '−5h',
+      incLabel: '+5h',
+      decAria: 'Decrease monthly hours goal by 5 hours',
+      incAria: 'Increase monthly hours goal by 5 hours',
+      targetText: `${gStats.hoursTarget}h`,
+      onAdjust: (delta) => {
+        state.preferences.goals.monthlyHours = Math.max(1, Math.min(500, gStats.hoursTarget + delta));
+        saveState();
+        renderSidebar();
+        renderStatsView();
+      }
+    }),
+    buildGoalRingCard({
+      title: 'Completed Games',
+      numbers: `${gStats.monthCompleted} / ${gStats.completedTarget} completed`,
+      pct: gStats.completedPct,
+      colorVar: 'var(--goal-complete-ring)',
+      centerSub: 'of target',
+      hoverVal: gStats.completedLeft > 0 ? String(gStats.completedLeft) : '✓',
+      hoverSub: gStats.completedLeft > 0 ? 'to finish' : 'Goal hit!',
+      paceText: gStats.completedLeft > 0
+        ? `${gStats.completedLeft} ${gStats.completedLeft === 1 ? 'game' : 'games'} left to hit your target`
+        : 'Monthly completion target reached!',
+      step: 1,
+      decLabel: '−1',
+      incLabel: '+1',
+      decAria: 'Decrease monthly completed games goal by 1',
+      incAria: 'Increase monthly completed games goal by 1',
+      targetText: `${gStats.completedTarget} ${gStats.completedTarget === 1 ? 'game' : 'games'}`,
+      onAdjust: (delta) => {
+        state.preferences.goals.monthlyCompleted = Math.max(1, Math.min(100, gStats.completedTarget + delta));
+        saveState();
+        renderSidebar();
+        renderStatsView();
+      }
+    })
+  );
+
+  goalsPanel.append(goalsHead, ringsGrid);
 
   if (ui.editingGoals) {
     const form = document.createElement('form');
@@ -1936,7 +2161,7 @@ function renderStatsView() {
     hInput.type = 'number';
     hInput.min = '1';
     hInput.max = '500';
-    hInput.value = String(hoursTarget);
+    hInput.value = String(gStats.hoursTarget);
     hLabel.append(hInput);
 
     const cLabel = document.createElement('label');
@@ -1945,7 +2170,7 @@ function renderStatsView() {
     cInput.type = 'number';
     cInput.min = '1';
     cInput.max = '100';
-    cInput.value = String(completedTarget);
+    cInput.value = String(gStats.completedTarget);
     cLabel.append(cInput);
 
     const saveBtn = document.createElement('button');
@@ -1960,6 +2185,7 @@ function renderStatsView() {
       state.preferences.goals.monthlyCompleted = Math.max(1, Math.min(100, Math.round(Number(cInput.value) || 2)));
       ui.editingGoals = false;
       saveState();
+      renderSidebar();
       renderStatsView();
       showToast('Monthly goals updated');
     });
@@ -2739,6 +2965,379 @@ function jumpToAchievements() {
   });
 }
 
+function getMonthlyGoalStats() {
+  const sessions = getAllSessions();
+  const now = new Date();
+  const curMonth = now.getMonth();
+  const curYear = now.getFullYear();
+  const daysInMonth = new Date(curYear, curMonth + 1, 0).getDate();
+  const daysLeft = Math.max(1, daysInMonth - now.getDate() + 1);
+
+  const monthHours = Math.round(
+    sessions
+      .filter((s) => {
+        const d = new Date(s.createdAt);
+        return d.getMonth() === curMonth && d.getFullYear() === curYear;
+      })
+      .reduce((sum, s) => sum + Number(s.hours || 0), 0) * 10
+  ) / 10;
+
+  const monthCompleted = state.games.filter((g) => {
+    if (g.status !== 'Completed') return false;
+    const ts = g.completedAt || g.updatedAt;
+    if (!ts) return false;
+    const d = new Date(ts);
+    return d.getMonth() === curMonth && d.getFullYear() === curYear;
+  }).length;
+
+  const hoursTarget = Math.max(1, Number(state.preferences?.goals?.monthlyHours) || 25);
+  const completedTarget = Math.max(1, Number(state.preferences?.goals?.monthlyCompleted) || 2);
+  const hoursPct = Math.min(100, (monthHours / hoursTarget) * 100);
+  const completedPct = Math.min(100, (monthCompleted / completedTarget) * 100);
+  const hoursLeft = Math.max(0, Math.round((hoursTarget - monthHours) * 10) / 10);
+  const dailyPace = Math.round((hoursLeft / daysLeft) * 10) / 10;
+  const completedLeft = Math.max(0, completedTarget - monthCompleted);
+
+  return {
+    monthName: now.toLocaleDateString(undefined, { month: 'long' }),
+    monthShort: now.toLocaleDateString(undefined, { month: 'short' }),
+    daysLeft,
+    monthHours,
+    monthCompleted,
+    hoursTarget,
+    completedTarget,
+    hoursPct,
+    completedPct,
+    hoursLeft,
+    dailyPace,
+    completedLeft
+  };
+}
+
+function createProgressRingSvg({ size, strokeWidth, pct, colorVar, label, subLabel = '', compact = false, ariaLabel = '' }) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const r = (size - strokeWidth) / 2;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(100, pct));
+  const offset = c - (clamped / 100) * c;
+
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('class', compact ? 'goal-ring-svg goal-ring-svg--mini' : 'goal-ring-svg');
+  if (ariaLabel) {
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', ariaLabel);
+  } else {
+    svg.setAttribute('aria-hidden', 'true');
+  }
+
+  const track = document.createElementNS(ns, 'circle');
+  track.setAttribute('cx', String(size / 2));
+  track.setAttribute('cy', String(size / 2));
+  track.setAttribute('r', String(r));
+  track.setAttribute('fill', 'none');
+  track.setAttribute('stroke', 'var(--range-track)');
+  track.setAttribute('stroke-width', String(strokeWidth));
+
+  const progress = document.createElementNS(ns, 'circle');
+  progress.setAttribute('cx', String(size / 2));
+  progress.setAttribute('cy', String(size / 2));
+  progress.setAttribute('r', String(r));
+  progress.setAttribute('fill', 'none');
+  progress.setAttribute('stroke', colorVar);
+  progress.setAttribute('stroke-width', String(strokeWidth));
+  progress.setAttribute('stroke-linecap', 'round');
+  progress.setAttribute('stroke-dasharray', c.toFixed(2));
+  progress.setAttribute('stroke-dashoffset', offset.toFixed(2));
+  progress.setAttribute('class', 'goal-ring-progress');
+  progress.setAttribute('transform', `rotate(-90 ${size / 2} ${size / 2})`);
+
+  svg.append(track, progress);
+
+  if (compact) {
+    const t = document.createElementNS(ns, 'text');
+    t.setAttribute('x', String(size / 2));
+    t.setAttribute('y', String(size / 2));
+    t.setAttribute('dy', '0.35em');
+    t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('class', 'goal-ring-mini-val');
+    t.textContent = clamped >= 100 ? '✓' : `${Math.round(clamped)}`;
+    svg.append(t);
+  } else {
+    const v = document.createElementNS(ns, 'text');
+    v.setAttribute('x', String(size / 2));
+    v.setAttribute('y', String(size / 2));
+    v.setAttribute('dy', subLabel ? '-0.02em' : '0.35em');
+    v.setAttribute('text-anchor', 'middle');
+    v.setAttribute('class', 'goal-ring-val');
+    v.textContent = label;
+    svg.append(v);
+
+    if (subLabel) {
+      const s = document.createElementNS(ns, 'text');
+      s.setAttribute('x', String(size / 2));
+      s.setAttribute('y', String(size / 2));
+      s.setAttribute('dy', '1.45em');
+      s.setAttribute('text-anchor', 'middle');
+      s.setAttribute('class', 'goal-ring-sub');
+      s.textContent = subLabel;
+      svg.append(s);
+    }
+  }
+
+  return svg;
+}
+
+function jumpToMonthlyGoals() {
+  ui.tab = 'stats';
+  closeMobileSidebar();
+  closeAllModals();
+  renderApp();
+  requestAnimationFrame(() => {
+    const el = document.getElementById('monthlyGoalsPanel');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+}
+
+// ---------- Live Play Session Timer & PWA ----------
+
+const BASE_DOCUMENT_TITLE = 'FM Glass Website';
+let timerTickInterval = null;
+let deferredInstallPrompt = null;
+let renderedStripCoverKey = '';
+
+function getTimerElapsedMs(timer) {
+  if (!timer) return 0;
+  const base = Math.max(0, Number(timer.elapsedMs) || 0);
+  if (timer.isRunning && timer.startedAt) {
+    return base + Math.max(0, Date.now() - Number(timer.startedAt));
+  }
+  return base;
+}
+
+function formatTimerClock(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return [hrs, mins, secs].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+function renderActiveSessionStrip() {
+  if (!dom.activeSessionStrip) return;
+  const timer = state.activeTimer;
+  const game = timer ? state.games.find((g) => g.id === timer.gameId) : null;
+  if (!timer || !game) {
+    if (timer && !game) {
+      state.activeTimer = null;
+      saveState({ trackChange: false });
+      syncTimerInterval();
+    }
+    dom.activeSessionStrip.hidden = true;
+    renderedStripCoverKey = '';
+    if (document.title !== BASE_DOCUMENT_TITLE) {
+      document.title = BASE_DOCUMENT_TITLE;
+    }
+    return;
+  }
+
+  dom.activeSessionStrip.hidden = false;
+  const elapsedMs = getTimerElapsedMs(timer);
+  const clockText = formatTimerClock(elapsedMs);
+  const coverKey = `${game.id}:${game.coverId}:${game.customCoverDataUrl ? 'custom' : 'preset'}`;
+
+  if (renderedStripCoverKey !== coverKey && dom.sessionStripCover) {
+    dom.sessionStripCover.replaceChildren(
+      renderCoverNode(game.coverId, game.customCoverDataUrl, game.title)
+    );
+    renderedStripCoverKey = coverKey;
+  }
+
+  if (dom.sessionStripTitle) dom.sessionStripTitle.textContent = game.title;
+  if (dom.sessionStripState) {
+    dom.sessionStripState.textContent = timer.isRunning ? 'Playing now' : 'Paused';
+  }
+  if (dom.sessionStripClock) dom.sessionStripClock.textContent = clockText;
+  if (dom.sessionLiveDot) {
+    dom.sessionLiveDot.classList.toggle('is-paused', !timer.isRunning);
+  }
+  if (dom.sessionPauseBtn) {
+    dom.sessionPauseBtn.textContent = timer.isRunning ? 'Pause' : 'Resume';
+  }
+
+  document.title = timer.isRunning
+    ? `▶ ${clockText} · FM Glass`
+    : `❚❚ ${clockText} · FM Glass`;
+}
+
+function syncTimerInterval() {
+  if (timerTickInterval) {
+    clearInterval(timerTickInterval);
+    timerTickInterval = null;
+  }
+  if (state.activeTimer && state.activeTimer.isRunning) {
+    timerTickInterval = setInterval(() => {
+      renderActiveSessionStrip();
+    }, 1000);
+  }
+}
+
+function startGameTimer(gameId) {
+  const target = state.games.find((g) => g.id === gameId);
+  if (!target) return;
+
+  if (state.activeTimer && state.activeTimer.gameId !== gameId) {
+    const existingMs = getTimerElapsedMs(state.activeTimer);
+    if (existingMs >= 60000) {
+      openFinishTimerModal();
+      showToast('Finish or discard your active session before switching games.');
+      return;
+    }
+  }
+
+  if (target.status === 'Backlog' || target.status === 'Paused') {
+    target.status = 'Playing';
+    target.completedAt = 0;
+    target.updatedAt = Date.now();
+  }
+
+  state.activeTimer = {
+    gameId: target.id,
+    elapsedMs: 0,
+    startedAt: Date.now(),
+    isRunning: true
+  };
+  saveState({ trackChange: false });
+  syncTimerInterval();
+  renderApp();
+  showToast(`Started play timer for ${target.title}`);
+}
+
+function toggleTimerPause() {
+  if (!state.activeTimer) return;
+  if (state.activeTimer.isRunning) {
+    state.activeTimer.elapsedMs = getTimerElapsedMs(state.activeTimer);
+    state.activeTimer.startedAt = 0;
+    state.activeTimer.isRunning = false;
+  } else {
+    state.activeTimer.startedAt = Date.now();
+    state.activeTimer.isRunning = true;
+  }
+  saveState({ trackChange: false });
+  syncTimerInterval();
+  renderActiveSessionStrip();
+  if (ui.tab === 'games') renderGamesView(true);
+  else if (ui.tab === 'library') renderGamesView(false);
+}
+
+function discardActiveTimer() {
+  if (!state.activeTimer) return;
+  const game = state.games.find((g) => g.id === state.activeTimer.gameId);
+  state.activeTimer = null;
+  saveState({ trackChange: false });
+  syncTimerInterval();
+  renderApp();
+  showToast(game ? `Discarded timer for ${game.title}` : 'Play timer discarded');
+}
+
+function openFinishTimerModal() {
+  if (!state.activeTimer) return;
+  const game = state.games.find((g) => g.id === state.activeTimer.gameId);
+  if (!game) {
+    state.activeTimer = null;
+    saveState({ trackChange: false });
+    syncTimerInterval();
+    renderActiveSessionStrip();
+    return;
+  }
+  const elapsedMs = getTimerElapsedMs(state.activeTimer);
+  const elapsedHours = Math.max(0.1, Math.round((elapsedMs / 3600000) * 10) / 10);
+  const subtitleEl = document.getElementById('timerFinishSubtitle');
+  const hoursInput = document.getElementById('timerFinishHours');
+  const progressInput = document.getElementById('timerFinishProgress');
+  const noteInput = document.getElementById('timerFinishNote');
+  if (subtitleEl) subtitleEl.textContent = `${game.title} · Timed ${formatTimerClock(elapsedMs)}`;
+  if (hoursInput) hoursInput.value = String(elapsedHours);
+  if (progressInput) progressInput.value = String(game.progress || 0);
+  if (noteInput) noteInput.value = '';
+  openModal('timerFinishModalBackdrop');
+}
+
+function isStandaloneMode() {
+  return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function isIosDevice() {
+  return /iphone|ipad|ipod/i.test(window.navigator.userAgent || '')
+    || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
+}
+
+function updateInstallButtonState() {
+  if (!dom.installAppBtn) return;
+  if (isStandaloneMode()) {
+    dom.installAppBtn.hidden = true;
+    return;
+  }
+  if (deferredInstallPrompt) {
+    dom.installAppBtn.hidden = false;
+    if (dom.installAppLabel) dom.installAppLabel.textContent = 'Install App';
+    return;
+  }
+  if (isIosDevice()) {
+    dom.installAppBtn.hidden = false;
+    if (dom.installAppLabel) dom.installAppLabel.textContent = 'Add to Home Screen';
+    return;
+  }
+  dom.installAppBtn.hidden = true;
+}
+
+function updateConnectivityState() {
+  if (!dom.offlinePill) return;
+  dom.offlinePill.hidden = navigator.onLine !== false;
+}
+
+function initPwaAndConnectivity() {
+  updateInstallButtonState();
+  updateConnectivityState();
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updateInstallButtonState();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    updateInstallButtonState();
+    showToast('FM Glass installed on your device');
+  });
+
+  window.addEventListener('online', updateConnectivityState);
+  window.addEventListener('offline', updateConnectivityState);
+
+  if (dom.installAppBtn) {
+    dom.installAppBtn.addEventListener('click', async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+        deferredInstallPrompt = null;
+        updateInstallButtonState();
+        if (choice?.outcome === 'accepted') {
+          showToast('Installing FM Glass...');
+        }
+      } else if (isIosDevice()) {
+        openModal('iosInstallModalBackdrop');
+      }
+    });
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js', { scope: '/' }).catch(() => {});
+  }
+}
+
 function renderApp() {
   hideD3Tooltip();
   const headings = {
@@ -2753,6 +3352,7 @@ function renderApp() {
   dom.viewSubtitle.textContent = subtitle;
   dom.mobileViewTitle.textContent = title;
 
+  renderActiveSessionStrip();
   renderSidebar();
   renderBackupBanner();
   renderSummaryStats();
@@ -2788,7 +3388,9 @@ function closeAllModals() {
     'streamModalBackdrop',
     'historyModalBackdrop',
     'backlogPickerModalBackdrop',
-    'shortcutsModalBackdrop'
+    'shortcutsModalBackdrop',
+    'timerFinishModalBackdrop',
+    'iosInstallModalBackdrop'
   ].forEach(closeModal);
 }
 
@@ -2942,6 +3544,10 @@ function promptDeleteGame(game) {
     const idx = state.games.findIndex((g) => g.id === game.id);
     if (idx === -1) return;
     const [removed] = state.games.splice(idx, 1);
+    if (state.activeTimer && state.activeTimer.gameId === removed.id) {
+      state.activeTimer = null;
+      syncTimerInterval();
+    }
     ui.lastDeletedGame = { game: removed, index: idx };
     saveState();
     renderApp();
@@ -3466,6 +4072,7 @@ function openBacklogPicker() {
 
 function wireEvents() {
   dom.sidebarBadgesBtn.addEventListener('click', jumpToAchievements);
+  if (dom.sidebarGoalsBtn) dom.sidebarGoalsBtn.addEventListener('click', jumpToMonthlyGoals);
   dom.achievementToast.addEventListener('click', jumpToAchievements);
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3492,6 +4099,74 @@ function wireEvents() {
   dom.closeQuickAddBtn.addEventListener('click', () => toggleQuickAddBar(false));
   dom.addGameBtn.addEventListener('click', () => openGameModal(null));
   document.getElementById('openShortcutsBtn').addEventListener('click', openShortcutsModal);
+  if (dom.sessionPauseBtn) dom.sessionPauseBtn.addEventListener('click', toggleTimerPause);
+  if (dom.sessionFinishBtn) dom.sessionFinishBtn.addEventListener('click', openFinishTimerModal);
+  if (dom.sessionDiscardBtn) dom.sessionDiscardBtn.addEventListener('click', discardActiveTimer);
+
+  if (dom.viewModeToggle) {
+    dom.viewModeToggle.querySelectorAll('[data-view-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.viewMode === 'grid' ? 'grid' : 'list';
+        if (state.preferences.viewMode === mode) return;
+        state.preferences.viewMode = mode;
+        saveState({ trackChange: false });
+        renderApp();
+      });
+    });
+  }
+
+  const timerFinishForm = document.getElementById('timerFinishForm');
+  if (timerFinishForm) {
+    timerFinishForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.activeTimer) {
+        closeModal('timerFinishModalBackdrop');
+        return;
+      }
+      const game = state.games.find((g) => g.id === state.activeTimer.gameId);
+      if (!game) {
+        state.activeTimer = null;
+        saveState({ trackChange: false });
+        syncTimerInterval();
+        closeModal('timerFinishModalBackdrop');
+        renderApp();
+        return;
+      }
+      const hoursVal = Math.max(0.1, Math.min(99, Math.round((Number(document.getElementById('timerFinishHours').value) || 0.1) * 10) / 10));
+      const progressVal = Math.max(0, Math.min(100, Math.round(Number(document.getElementById('timerFinishProgress').value) || 0)));
+      const noteVal = document.getElementById('timerFinishNote').value.trim();
+
+      const session = {
+        id: `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        hours: hoursVal,
+        progress: progressVal,
+        note: noteVal,
+        createdAt: Date.now()
+      };
+
+      game.sessions = [session, ...(Array.isArray(game.sessions) ? game.sessions : [])];
+      game.hours = Math.round((Number(game.hours || 0) + hoursVal) * 10) / 10;
+      game.progress = progressVal;
+      if (progressVal === 100) {
+        game.status = 'Completed';
+        game.completedAt = Date.now();
+      } else if (game.status === 'Backlog') {
+        game.status = 'Playing';
+        game.completedAt = 0;
+      } else if (game.status === 'Completed' && progressVal < 100) {
+        game.completedAt = 0;
+      }
+      game.updatedAt = Date.now();
+
+      state.activeTimer = null;
+      syncTimerInterval();
+      saveState();
+      closeModal('timerFinishModalBackdrop');
+      renderApp();
+      showToast(`Logged +${formatHoursLabel(hoursVal)} for ${game.title}`);
+    });
+  }
+
   dom.bannerExportBtn.addEventListener('click', exportJsonBackup);
   dom.bannerDismissBtn.addEventListener('click', () => {
     state.preferences.backupReminderDismissedAt = Date.now();
@@ -3862,6 +4537,7 @@ function wireEvents() {
       document.getElementById('confirmActionBtn').textContent = 'Import Data';
       ui.confirmCallback = () => {
         state = nextState;
+        syncTimerInterval();
         ui.search = '';
         dom.searchInput.value = '';
         ui.platformFilter = 'All';
@@ -3889,6 +4565,7 @@ function wireEvents() {
     document.getElementById('confirmActionBtn').textContent = 'Reset Data';
     ui.confirmCallback = () => {
       state = createDefaultState();
+      syncTimerInterval();
       ui.search = '';
       dom.searchInput.value = '';
       ui.platformFilter = 'All';
@@ -4032,4 +4709,6 @@ function wireEvents() {
 
 applyAppearance();
 wireEvents();
+syncTimerInterval();
+initPwaAndConnectivity();
 renderApp();
