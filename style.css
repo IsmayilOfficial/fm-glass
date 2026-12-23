@@ -7889,6 +7889,13 @@ body.has-bulk-bar .toast-region {
   gap: 8px;
 }
 
+.steam-key-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .steam-key-title {
   display: inline-flex;
   align-items: center;
@@ -7897,6 +7904,176 @@ body.has-bulk-bar .toast-region {
   font-weight: 700;
   color: var(--ink-primary);
   cursor: pointer;
+}
+
+.steam-tooltip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.steam-tooltip-trigger {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-input);
+  border: 1px solid var(--control-border);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  padding: 0;
+  transition: all 150ms var(--ease-out);
+}
+
+.steam-tooltip-trigger:hover,
+.steam-tooltip-trigger:focus-visible,
+.steam-tooltip-trigger[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+.steam-key-tooltip-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 120;
+  width: min(340px, 86vw);
+  max-height: min(340px, 60vh);
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-modal);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  opacity: 1;
+  animation: steamTooltipPop 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes steamTooltipPop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.steam-key-tooltip-popover[hidden] {
+  display: none !important;
+}
+
+.steam-tooltip-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.steam-tooltip-popover-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.steam-tooltip-close-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  padding: 0;
+  transition: color 140ms var(--ease-out);
+}
+
+.steam-tooltip-close-btn:hover {
+  color: var(--ink-primary);
+}
+
+.steam-tooltip-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.steam-tooltip-steps li {
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.steam-tooltip-steps strong {
+  color: var(--ink-primary);
+}
+
+.steam-tooltip-steps code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-input);
+  border: 1px solid var(--control-border);
+  font-size: 0.71rem;
+  color: var(--accent-strong);
+}
+
+.steam-tooltip-link {
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.steam-tooltip-link:hover {
+  text-decoration: underline;
+}
+
+.steam-tooltip-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
+}
+
+.steam-tooltip-badge {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: #10b981;
+}
+
+:root[data-theme="dark"] .steam-tooltip-badge {
+  color: #6ee7b7;
+}
+
+.steam-tooltip-gotit-btn {
+  padding: 3px 10px;
+  font-size: 0.73rem;
 }
 
 .steam-key-badge {
@@ -8234,6 +8411,11 @@ body.has-bulk-bar .toast-region {
 
   .steam-game-title-wrap strong {
     max-width: 145px;
+  }
+
+  .steam-key-tooltip-popover {
+    left: -12px;
+    width: min(300px, calc(100vw - 44px));
   }
 }
 

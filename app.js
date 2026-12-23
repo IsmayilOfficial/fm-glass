@@ -7748,6 +7748,7 @@ function closeModal(id) {
   const el = document.getElementById(id);
   if (el) el.hidden = true;
   if (id === 'shortcutsModalBackdrop') ui.recordingShortcutId = null;
+  if (id === 'steamImportModalBackdrop') setSteamKeyTooltipOpen(false);
 }
 
 function closeAllModals() {
@@ -9673,6 +9674,21 @@ function setSteamFetchStatus(message, tone = 'neutral') {
   }
 }
 
+let steamKeyTooltipPinned = false;
+
+function setSteamKeyTooltipOpen(isOpen, isPinned) {
+  const popover = document.getElementById('steamKeyTooltipPopover');
+  const triggerBtn = document.getElementById('steamKeyTooltipBtn');
+  if (!popover || !triggerBtn) return;
+  if (typeof isPinned === 'boolean') {
+    steamKeyTooltipPinned = isPinned;
+  } else if (!isOpen) {
+    steamKeyTooltipPinned = false;
+  }
+  popover.hidden = !isOpen;
+  triggerBtn.setAttribute('aria-expanded', String(isOpen));
+}
+
 function parseSteamJsonInput(rawText) {
   const text = String(rawText || '').trim();
   if (!text) {
@@ -10264,6 +10280,7 @@ function openSteamImportModal() {
       ? 'Steam Web API key loaded from local storage. Enter your SteamID64 or handle to fetch.'
       : 'Enter your SteamID64 or vanity handle and paste your Steam Web API Key.'
   );
+  setSteamKeyTooltipOpen(false);
   renderSteamWizard();
   openModal('steamImportModalBackdrop');
   setTimeout(() => idInput?.focus(), 20);
@@ -11567,6 +11584,79 @@ function wireEvents() {
       showToast('Steam API key removed from local storage');
     });
   }
+
+  // Interactive Steam Key Tooltip listeners
+  const steamKeyTooltipBtn = document.getElementById('steamKeyTooltipBtn');
+  const steamKeyTooltipWrap = document.getElementById('steamKeyTooltipWrap');
+  const closeSteamKeyTooltipBtn = document.getElementById('closeSteamKeyTooltipBtn');
+  const steamTooltipGotItBtn = document.getElementById('steamTooltipGotItBtn');
+
+  let tooltipHoverTimer = null;
+
+  if (steamKeyTooltipBtn) {
+    steamKeyTooltipBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const popover = document.getElementById('steamKeyTooltipPopover');
+      const isCurrentlyHidden = popover ? popover.hidden : true;
+      if (isCurrentlyHidden) {
+        setSteamKeyTooltipOpen(true, true);
+      } else if (steamKeyTooltipPinned) {
+        setSteamKeyTooltipOpen(false, false);
+      } else {
+        // Was opened by hover preview: pin it open
+        steamKeyTooltipPinned = true;
+      }
+    });
+  }
+
+  if (closeSteamKeyTooltipBtn) {
+    closeSteamKeyTooltipBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSteamKeyTooltipOpen(false, false);
+      steamKeyTooltipBtn?.focus();
+    });
+  }
+
+  if (steamTooltipGotItBtn) {
+    steamTooltipGotItBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSteamKeyTooltipOpen(false, false);
+      document.getElementById('steamApiKeyInput')?.focus();
+    });
+  }
+
+  if (steamKeyTooltipWrap) {
+    steamKeyTooltipWrap.addEventListener('mouseenter', () => {
+      if (tooltipHoverTimer) clearTimeout(tooltipHoverTimer);
+      setSteamKeyTooltipOpen(true, steamKeyTooltipPinned);
+    });
+    steamKeyTooltipWrap.addEventListener('mouseleave', () => {
+      if (steamKeyTooltipPinned) return;
+      if (tooltipHoverTimer) clearTimeout(tooltipHoverTimer);
+      tooltipHoverTimer = setTimeout(() => {
+        if (!steamKeyTooltipPinned) {
+          setSteamKeyTooltipOpen(false, false);
+        }
+      }, 240);
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('steamKeyTooltipWrap');
+    if (wrap && !wrap.contains(e.target)) {
+      setSteamKeyTooltipOpen(false, false);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const popover = document.getElementById('steamKeyTooltipPopover');
+      if (popover && !popover.hidden) {
+        setSteamKeyTooltipOpen(false, false);
+        steamKeyTooltipBtn?.focus();
+      }
+    }
+  });
 
   const steamLoadSampleBtn = document.getElementById('steamLoadSampleBtn');
   if (steamLoadSampleBtn) {
