@@ -864,6 +864,13 @@ const syncRuntime = {
 
 let ui = {
   tab: 'games',
+  statsSubView: 'overview',
+  librarySubView: 'collection',
+  heatmapRange: '26w',
+  heatmapPlatform: 'All',
+  heatmapSelectedKey: '',
+  replayYear: 'all',
+  replayTheme: 'signature',
   search: '',
   platformFilter: 'All',
   statusFilter: 'All',
@@ -1338,6 +1345,7 @@ const dom = {
   countLibrary: document.getElementById('countLibrary'),
   viewTitle: document.getElementById('viewTitle'),
   viewSubtitle: document.getElementById('viewSubtitle'),
+  subviewTabs: document.getElementById('subviewTabs'),
   toggleQuickAddBtn: document.getElementById('toggleQuickAddBtn'),
   pickNextBtn: document.getElementById('pickNextBtn'),
   addGameBtn: document.getElementById('addGameBtn'),
@@ -1670,7 +1678,7 @@ function moveQueueItemByOffset(gameId, offset) {
 function renderPlayQueuePanel() {
   const host = dom.playQueuePanel;
   if (!host) return;
-  const isGameTab = ui.tab === 'games' || ui.tab === 'library';
+  const isGameTab = ui.tab === 'games' || (ui.tab === 'library' && ui.librarySubView === 'collection');
   if (!isGameTab) {
     host.hidden = true;
     return;
@@ -1896,16 +1904,70 @@ function renderShelfFilterGroup() {
   dom.shelfFilterGroup.replaceChildren(...nodes);
 }
 
+function renderSubviewTabs() {
+  const host = dom.subviewTabs;
+  if (!host) return;
+  let tabs = null;
+  let activeId = '';
+  let onSelect = null;
+
+  if (ui.tab === 'stats') {
+    tabs = [
+      ['overview', 'Overview'],
+      ['heatmap', 'Playtime Heatmap'],
+      ['replay', 'Gaming Replay']
+    ];
+    activeId = ui.statsSubView || 'overview';
+    onSelect = (id) => {
+      ui.statsSubView = id;
+      renderApp();
+    };
+  } else if (ui.tab === 'library') {
+    tabs = [
+      ['collection', 'Collection'],
+      ['insights', 'Collection Insights']
+    ];
+    activeId = ui.librarySubView || 'collection';
+    onSelect = (id) => {
+      ui.librarySubView = id;
+      renderApp();
+    };
+  }
+
+  if (!tabs) {
+    host.hidden = true;
+    host.replaceChildren();
+    return;
+  }
+
+  host.hidden = false;
+  const nodes = tabs.map(([id, label]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const isAct = activeId === id;
+    btn.className = `subview-tab-btn${isAct ? ' is-active' : ''}`;
+    btn.textContent = label;
+    btn.dataset.subview = id;
+    btn.setAttribute('aria-pressed', String(isAct));
+    btn.addEventListener('click', () => {
+      if (activeId !== id) onSelect(id);
+    });
+    return btn;
+  });
+  host.replaceChildren(...nodes);
+}
+
 function renderToolbar() {
   dom.clearSearchBtn.hidden = ui.search.length === 0;
 
-  const isGameTab = ui.tab === 'games' || ui.tab === 'library';
+  const isGameCollection = ui.tab === 'games' || (ui.tab === 'library' && ui.librarySubView === 'collection');
+  const isLibraryInsights = ui.tab === 'library' && ui.librarySubView === 'insights';
   const isStatsTab = ui.tab === 'stats';
-  dom.toolbarSection.hidden = isStatsTab;
-  dom.statsStrip.hidden = !isGameTab;
-  dom.sortWrap.hidden = !isGameTab;
+  dom.toolbarSection.hidden = isStatsTab || isLibraryInsights;
+  dom.statsStrip.hidden = !isGameCollection;
+  dom.sortWrap.hidden = !isGameCollection;
   if (dom.viewModeToggle) {
-    dom.viewModeToggle.hidden = !isGameTab;
+    dom.viewModeToggle.hidden = !isGameCollection;
     const mode = state.preferences?.viewMode === 'grid' ? 'grid' : 'list';
     dom.viewModeToggle.querySelectorAll('[data-view-mode]').forEach((btn) => {
       const isAct = btn.dataset.viewMode === mode;
@@ -1913,15 +1975,15 @@ function renderToolbar() {
       btn.setAttribute('aria-pressed', String(isAct));
     });
   }
-  dom.secondaryFilterRow.hidden = ui.tab !== 'library';
-  dom.quickAddBar.hidden = !(isGameTab && ui.quickAddOpen);
-  dom.toggleQuickAddBtn.hidden = !isGameTab;
+  dom.secondaryFilterRow.hidden = !(ui.tab === 'library' && ui.librarySubView === 'collection');
+  dom.quickAddBar.hidden = !(isGameCollection && ui.quickAddOpen);
+  dom.toggleQuickAddBtn.hidden = !isGameCollection;
 
   renderPlayQueuePanel();
 
-  if (isStatsTab) return;
+  if (isStatsTab || isLibraryInsights) return;
 
-  if (isGameTab) {
+  if (isGameCollection) {
     dom.searchInput.placeholder = 'Search games, genres, tags, or notes';
     renderFilterButtons(dom.primaryFilterGroup, PLATFORMS, ui.platformFilter, (val) => {
       ui.platformFilter = val;
@@ -3016,6 +3078,7 @@ function adjustDailyGoalMinutes(delta) {
 
 function jumpToDailyStreak() {
   ui.tab = 'stats';
+  ui.statsSubView = 'overview';
   closeMobileSidebar();
   closeAllModals();
   renderApp();
@@ -3357,6 +3420,15 @@ function buildActivityChartSvg(sessions) {
 
 function renderStatsView() {
   const sessions = getAllSessions();
+  if (ui.statsSubView === 'heatmap') {
+    renderStatsHeatmapView(sessions);
+    return;
+  }
+  if (ui.statsSubView === 'replay') {
+    renderStatsReplayView(sessions);
+    return;
+  }
+
   const goalStreak = computeDailyGoalStreak(sessions, getDailyGoalMinutes());
   const now = new Date();
   const curMonth = now.getMonth();
@@ -3932,7 +4004,16 @@ function buildPlaytimeHeatmapPanel(sessions) {
   meta.className = 'stats-panel-meta';
   meta.textContent = `${formatHoursLabel(totalHours90)} logged across ${activeDays90} ${activeDays90 === 1 ? 'active day' : 'active days'} · Last ${WEEKS} weeks`;
   titleWrap.append(title, meta);
-  head.append(titleWrap);
+
+  const expandBtn = document.createElement('button');
+  expandBtn.type = 'button';
+  expandBtn.className = 'btn btn-secondary btn-sm';
+  expandBtn.textContent = 'Full Calendar & Replay';
+  expandBtn.addEventListener('click', () => {
+    ui.statsSubView = 'heatmap';
+    renderApp();
+  });
+  head.append(titleWrap, expandBtn);
 
   const layout = document.createElement('div');
   layout.className = 'heatmap-layout';
@@ -4140,6 +4221,1786 @@ function buildPlaytimeHeatmapPanel(sessions) {
   });
 
   return panel;
+}
+
+function getAllJournalEntries(platformFilter = 'All') {
+  const entries = [];
+  state.games.forEach((g) => {
+    if (platformFilter !== 'All' && g.platform !== platformFilter) return;
+    const list = Array.isArray(g.journal) ? g.journal : [];
+    list.forEach((entry) => {
+      entries.push({
+        ...entry,
+        gameId: g.id,
+        gameTitle: g.title,
+        platform: g.platform
+      });
+    });
+  });
+  entries.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+  return entries;
+}
+
+function buildMonthlyBarsSvg(monthTotals) {
+  const width = 560;
+  const height = 165;
+  const padL = 10;
+  const padR = 10;
+  const padT = 22;
+  const padB = 26;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const maxVal = Math.max(1, ...monthTotals.map((m) => m.hours));
+
+  const svg = makeSvgElement(width, height, `0 0 ${width} ${height}`, (el, ns) => {
+    el.setAttribute('class', 'monthly-bars-svg');
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', 'Monthly playtime hours bar chart');
+
+    const base = document.createElementNS(ns, 'line');
+    base.setAttribute('x1', String(padL));
+    base.setAttribute('x2', String(width - padR));
+    base.setAttribute('y1', String(padT + plotH));
+    base.setAttribute('y2', String(padT + plotH));
+    base.setAttribute('stroke', 'var(--hairline)');
+    base.setAttribute('stroke-width', '1');
+    el.append(base);
+
+    const n = Math.max(1, monthTotals.length);
+    const slotW = plotW / n;
+    const barW = Math.min(34, Math.max(12, slotW * 0.56));
+
+    monthTotals.forEach((m, idx) => {
+      const x = padL + idx * slotW + (slotW - barW) / 2;
+      const barH = m.hours > 0 ? Math.max(5, (m.hours / maxVal) * plotH) : 3;
+      const y = padT + plotH - barH;
+
+      const rect = document.createElementNS(ns, 'rect');
+      rect.setAttribute('x', x.toFixed(1));
+      rect.setAttribute('y', y.toFixed(1));
+      rect.setAttribute('width', barW.toFixed(1));
+      rect.setAttribute('height', barH.toFixed(1));
+      rect.setAttribute('rx', '5');
+      rect.setAttribute('fill', m.hours > 0 ? 'var(--btn-primary-bg)' : 'var(--range-track)');
+      rect.setAttribute('opacity', m.hours > 0 ? '0.92' : '0.65');
+      el.append(rect);
+
+      if (m.hours > 0) {
+        const valLbl = document.createElementNS(ns, 'text');
+        valLbl.setAttribute('x', (x + barW / 2).toFixed(1));
+        valLbl.setAttribute('y', (y - 5).toFixed(1));
+        valLbl.setAttribute('text-anchor', 'middle');
+        valLbl.setAttribute('font-size', n > 7 ? '9.5' : '10.5');
+        valLbl.setAttribute('font-weight', '600');
+        valLbl.setAttribute('fill', 'var(--ink-secondary)');
+        valLbl.textContent = formatHoursLabel(m.hours);
+        el.append(valLbl);
+      }
+
+      const lbl = document.createElementNS(ns, 'text');
+      lbl.setAttribute('x', (x + barW / 2).toFixed(1));
+      lbl.setAttribute('y', String(height - 7));
+      lbl.setAttribute('text-anchor', 'middle');
+      lbl.setAttribute('font-size', n > 8 ? '10' : '11');
+      lbl.setAttribute('fill', 'var(--ink-muted)');
+      lbl.textContent = m.label;
+      el.append(lbl);
+    });
+  });
+
+  return svg;
+}
+
+function renderStatsHeatmapView(allSessions) {
+  const rangeKey = ['13w', '26w', '52w'].includes(ui.heatmapRange) ? ui.heatmapRange : '26w';
+  const weeksCount = rangeKey === '52w' ? 52 : rangeKey === '26w' ? 26 : 13;
+  const platFilter = PLATFORMS.includes(ui.heatmapPlatform) ? ui.heatmapPlatform : 'All';
+  const dailyGoalMins = getDailyGoalMinutes();
+
+  const gameById = new Map(state.games.map((g) => [g.id, g]));
+  const filteredSessions = allSessions.filter((s) => platFilter === 'All' || s.platform === platFilter);
+  const filteredJournals = getAllJournalEntries(platFilter);
+
+  const dayMap = new Map();
+  filteredSessions.forEach((s) => {
+    const key = getDayKey(s.createdAt);
+    const entry = dayMap.get(key) || { hours: 0, sessions: [], journals: [], games: [] };
+    entry.hours = Math.round((entry.hours + Number(s.hours || 0)) * 10) / 10;
+    entry.sessions.push(s);
+    if (s.gameTitle && !entry.games.includes(s.gameTitle)) {
+      entry.games.push(s.gameTitle);
+    }
+    dayMap.set(key, entry);
+  });
+
+  filteredJournals.forEach((j) => {
+    const key = getDayKey(j.createdAt);
+    const entry = dayMap.get(key) || { hours: 0, sessions: [], journals: [], games: [] };
+    entry.journals.push(j);
+    if (j.gameTitle && !entry.games.includes(j.gameTitle)) {
+      entry.games.push(j.gameTitle);
+    }
+    dayMap.set(key, entry);
+  });
+
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const todayKey = getDayKey(today.getTime());
+
+  const startDate = new Date(today);
+  startDate.setDate(today.getDate() - today.getDay() - (weeksCount - 1) * 7);
+
+  const weeks = [];
+  const weekdayHours = [0, 0, 0, 0, 0, 0, 0];
+  let totalHoursRange = 0;
+  let totalSessionsRange = 0;
+  let activeDaysRange = 0;
+  let goalDaysHit = 0;
+  let totalSpanDays = 0;
+  let curStreakRun = 0;
+  let longestStreakInRange = 0;
+  let bestWeekHours = 0;
+  let bestWeekLabel = '—';
+  let peakDayCell = null;
+  let mostRecentActiveKey = '';
+
+  const monthBuckets = new Map();
+  for (let w = 0; w < weeksCount; w += 1) {
+    const col = [];
+    let weekHours = 0;
+    const weekStart = new Date(startDate);
+    weekStart.setDate(startDate.getDate() + w * 7);
+
+    for (let d = 0; d < 7; d += 1) {
+      const date = new Date(weekStart);
+      date.setDate(weekStart.getDate() + d);
+      const key = getDayKey(date.getTime());
+      const isFuture = date > today;
+      const bucket = dayMap.get(key);
+      const hours = !isFuture && bucket ? bucket.hours : 0;
+      const sessions = !isFuture && bucket ? bucket.sessions : [];
+      const journals = !isFuture && bucket ? bucket.journals : [];
+      const games = !isFuture && bucket ? bucket.games : [];
+      const metGoal = !isFuture && hours * 60 >= dailyGoalMins;
+
+      const cell = {
+        key,
+        date,
+        hours,
+        sessions,
+        journals,
+        games,
+        sessionCount: sessions.length,
+        journalCount: journals.length,
+        level: isFuture ? -1 : getHeatmapLevel(hours),
+        metGoal,
+        isToday: key === todayKey,
+        isFuture
+      };
+
+      if (!isFuture) {
+        totalSpanDays += 1;
+        const mKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+        if (!monthBuckets.has(mKey)) {
+          monthBuckets.set(mKey, {
+            key: mKey,
+            label: date.toLocaleDateString(undefined, { month: 'short' }),
+            hours: 0
+          });
+        }
+        if (hours > 0 || journals.length > 0) {
+          mostRecentActiveKey = key;
+        }
+        if (hours > 0) {
+          totalHoursRange = Math.round((totalHoursRange + hours) * 10) / 10;
+          totalSessionsRange += sessions.length;
+          activeDaysRange += 1;
+          weekHours = Math.round((weekHours + hours) * 10) / 10;
+          weekdayHours[date.getDay()] = Math.round((weekdayHours[date.getDay()] + hours) * 10) / 10;
+          const mb = monthBuckets.get(mKey);
+          mb.hours = Math.round((mb.hours + hours) * 10) / 10;
+          if (!peakDayCell || hours > peakDayCell.hours) peakDayCell = cell;
+        }
+        if (metGoal) {
+          goalDaysHit += 1;
+          curStreakRun += 1;
+          if (curStreakRun > longestStreakInRange) longestStreakInRange = curStreakRun;
+        } else {
+          curStreakRun = 0;
+        }
+      }
+      col.push(cell);
+    }
+    if (weekHours > bestWeekHours) {
+      bestWeekHours = weekHours;
+      bestWeekLabel = weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+    weeks.push({ start: weekStart, days: col, totalHours: weekHours });
+  }
+
+  const allCellsByKey = new Map();
+  weeks.forEach((wk) => wk.days.forEach((c) => {
+    if (!c.isFuture) allCellsByKey.set(c.key, c);
+  }));
+
+  if (!ui.heatmapSelectedKey || !allCellsByKey.has(ui.heatmapSelectedKey)) {
+    ui.heatmapSelectedKey = mostRecentActiveKey || todayKey;
+  }
+
+  const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  let bestWdIdx = -1;
+  let bestWdHrs = 0;
+  weekdayHours.forEach((hrs, idx) => {
+    if (hrs > bestWdHrs) {
+      bestWdHrs = hrs;
+      bestWdIdx = idx;
+    }
+  });
+  const consistencyPct = totalSpanDays > 0 ? Math.round((activeDaysRange / totalSpanDays) * 100) : 0;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'stats-dashboard heatmap-studio';
+
+  // Top Controls Bar
+  const controlsPanel = document.createElement('section');
+  controlsPanel.className = 'stats-panel heatmap-controls-panel';
+  const controlsHead = document.createElement('div');
+  controlsHead.className = 'stats-panel-head';
+
+  const headingWrap = document.createElement('div');
+  headingWrap.className = 'achievements-title-wrap';
+  const hTitle = document.createElement('h2');
+  hTitle.textContent = 'Interactive Playtime Calendar';
+  const hMeta = document.createElement('span');
+  hMeta.className = 'stats-panel-meta';
+  hMeta.textContent = `${formatHoursLabel(totalHoursRange)} across ${totalSessionsRange} ${totalSessionsRange === 1 ? 'session' : 'sessions'} · ${activeDaysRange} active days`;
+  headingWrap.append(hTitle, hMeta);
+
+  const controlsRight = document.createElement('div');
+  controlsRight.className = 'heatmap-controls-right';
+
+  const rangeGroup = document.createElement('div');
+  rangeGroup.className = 'filter-group';
+  rangeGroup.setAttribute('role', 'group');
+  rangeGroup.setAttribute('aria-label', 'Heatmap time span');
+  [
+    ['13w', '3 Months'],
+    ['26w', '6 Months'],
+    ['52w', 'Full Year']
+  ].forEach(([id, lbl]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-btn${rangeKey === id ? ' is-active' : ''}`;
+    btn.textContent = lbl;
+    btn.setAttribute('aria-pressed', String(rangeKey === id));
+    btn.addEventListener('click', () => {
+      ui.heatmapRange = id;
+      renderStatsView();
+    });
+    rangeGroup.append(btn);
+  });
+
+  const platGroup = document.createElement('div');
+  platGroup.className = 'filter-group';
+  platGroup.setAttribute('role', 'group');
+  platGroup.setAttribute('aria-label', 'Filter heatmap by platform');
+  PLATFORMS.forEach((plat) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-btn${platFilter === plat ? ' is-active' : ''}`;
+    btn.textContent = plat;
+    btn.setAttribute('aria-pressed', String(platFilter === plat));
+    btn.addEventListener('click', () => {
+      ui.heatmapPlatform = plat;
+      renderStatsView();
+    });
+    platGroup.append(btn);
+  });
+
+  controlsRight.append(rangeGroup, platGroup);
+  controlsHead.append(headingWrap, controlsRight);
+  controlsPanel.append(controlsHead);
+
+  // Full Calendar Matrix Panel
+  const calPanel = document.createElement('section');
+  calPanel.className = `stats-panel heatmap-panel heatmap-studio-grid is-range-${rangeKey}`;
+  calPanel.id = 'studioHeatmapPanel';
+
+  const scrollWrap = document.createElement('div');
+  scrollWrap.className = 'heatmap-scroll';
+  const gridTable = document.createElement('div');
+  gridTable.className = 'heatmap-calendar';
+  gridTable.setAttribute('role', 'grid');
+  gridTable.setAttribute('aria-label', `Daily playtime heatmap for the last ${weeksCount} weeks`);
+
+  const monthRow = document.createElement('div');
+  monthRow.className = 'heatmap-month-row';
+  const monthSpacer = document.createElement('span');
+  monthSpacer.className = 'heatmap-day-spacer';
+  monthRow.append(monthSpacer);
+
+  const monthLabelsHost = document.createElement('div');
+  monthLabelsHost.className = 'heatmap-months';
+  monthLabelsHost.style.gridTemplateColumns = `repeat(${weeksCount}, 1fr)`;
+  let lastMIdx = -1;
+  let lastLCol = -4;
+  weeks.forEach((wk, idx) => {
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'heatmap-month-label';
+    const firstOfMonth = wk.days.find((c) => !c.isFuture && c.date.getDate() <= 7);
+    const refDay = firstOfMonth ? firstOfMonth.date : wk.start;
+    const mIdx = refDay.getMonth();
+    if (mIdx !== lastMIdx && idx - lastLCol >= 2) {
+      labelSpan.textContent = refDay.toLocaleDateString(undefined, { month: 'short' });
+      lastMIdx = mIdx;
+      lastLCol = idx;
+    }
+    monthLabelsHost.append(labelSpan);
+  });
+  monthRow.append(monthLabelsHost);
+
+  const bodyRow = document.createElement('div');
+  bodyRow.className = 'heatmap-body-row';
+  const dayLabels = document.createElement('div');
+  dayLabels.className = 'heatmap-day-labels';
+  dayLabels.setAttribute('aria-hidden', 'true');
+  ['', 'Mon', '', 'Wed', '', 'Fri', ''].forEach((lbl) => {
+    const sp = document.createElement('span');
+    sp.textContent = lbl;
+    dayLabels.append(sp);
+  });
+
+  const weeksHost = document.createElement('div');
+  weeksHost.className = 'heatmap-weeks';
+  weeksHost.style.gridTemplateColumns = `repeat(${weeksCount}, var(--heatmap-cell))`;
+
+  const inspectorPanel = document.createElement('section');
+  inspectorPanel.className = 'stats-panel heatmap-inspector-panel';
+  inspectorPanel.id = 'heatmapInspectorPanel';
+
+  function renderDayInspector(key) {
+    const cell = allCellsByKey.get(key) || allCellsByKey.get(todayKey);
+    if (!cell) return;
+
+    const headRow = document.createElement('div');
+    headRow.className = 'stats-panel-head';
+    const titleBox = document.createElement('div');
+    titleBox.className = 'achievements-title-wrap';
+    const dayTitle = document.createElement('h2');
+    dayTitle.textContent = cell.date.toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    }) + (cell.isToday ? ' (Today)' : '');
+    const daySub = document.createElement('span');
+    daySub.className = 'stats-panel-meta';
+    daySub.textContent = cell.hours > 0
+      ? `${formatHoursLabel(cell.hours)} played · ${cell.sessionCount} ${cell.sessionCount === 1 ? 'session' : 'sessions'}`
+      : 'No playtime sessions logged on this date';
+    titleBox.append(dayTitle, daySub);
+
+    const statusPill = document.createElement('span');
+    statusPill.className = `streak-status-pill ${cell.metGoal ? 'is-met' : cell.hours > 0 ? 'is-at-risk' : 'is-idle'}`;
+    statusPill.textContent = cell.metGoal
+      ? 'Daily Goal Hit'
+      : cell.hours > 0
+        ? `Goal: ${formatMinutesGoalLabel(dailyGoalMins)}`
+        : 'Rest Day';
+    headRow.append(titleBox, statusPill);
+
+    const body = document.createElement('div');
+    body.className = 'inspector-timeline';
+
+    if (cell.sessions.length === 0 && cell.journals.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'inspector-empty';
+      const p = document.createElement('p');
+      p.className = 'helper-text';
+      p.textContent = 'Click any highlighted square above to inspect sessions, notes, and journal reflections from that day.';
+      empty.append(p);
+      if (state.games.length > 0) {
+        const logBtn = document.createElement('button');
+        logBtn.type = 'button';
+        logBtn.className = 'btn btn-secondary btn-sm';
+        logBtn.textContent = 'Open Top Game History';
+        logBtn.addEventListener('click', () => openHistoryModal(state.games[0].id, 'sessions'));
+        empty.append(logBtn);
+      }
+      body.append(empty);
+    } else {
+      cell.sessions.forEach((s) => {
+        const game = gameById.get(s.gameId);
+        const row = document.createElement('div');
+        row.className = 'inspector-entry-row';
+
+        const cov = document.createElement('div');
+        cov.className = 'inspector-entry-cover';
+        cov.append(renderCoverNode(game?.coverId || 'cover-cyan', game?.customCoverDataUrl || '', s.gameTitle));
+
+        const copy = document.createElement('div');
+        copy.className = 'inspector-entry-copy';
+        const top = document.createElement('div');
+        top.className = 'inspector-entry-top';
+        const gTitle = document.createElement('strong');
+        gTitle.textContent = s.gameTitle || 'Game Session';
+        const badge = document.createElement('span');
+        badge.className = 'inspector-hours-badge';
+        badge.textContent = `+${formatHoursLabel(s.hours)}`;
+        top.append(gTitle, badge);
+
+        const meta = document.createElement('p');
+        meta.className = 'inspector-entry-note';
+        const timeStr = new Date(s.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        meta.textContent = `${s.platform || 'PC'} · ${timeStr} · ${s.progress}%${s.note ? ` — ${s.note}` : ''}`;
+        copy.append(top, meta);
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'btn btn-secondary btn-sm';
+        openBtn.textContent = 'History';
+        openBtn.addEventListener('click', () => openHistoryModal(s.gameId, 'sessions'));
+
+        row.append(cov, copy, openBtn);
+        body.append(row);
+      });
+
+      cell.journals.forEach((j) => {
+        const row = document.createElement('div');
+        row.className = 'inspector-entry-row is-journal';
+
+        const moodObj = JOURNAL_MOODS.find((m) => m.id === j.mood);
+        const badgeBox = document.createElement('div');
+        badgeBox.className = 'inspector-journal-icon';
+        badgeBox.textContent = moodObj ? moodObj.label.slice(0, 3).toUpperCase() : 'JRN';
+
+        const copy = document.createElement('div');
+        copy.className = 'inspector-entry-copy';
+        const top = document.createElement('div');
+        top.className = 'inspector-entry-top';
+        const jTitle = document.createElement('strong');
+        jTitle.textContent = j.title || `${j.gameTitle} Journal Entry`;
+        const moodPill = document.createElement('span');
+        moodPill.className = `journal-mood-tag mood--${j.mood || 'focused'}`;
+        moodPill.textContent = moodObj ? moodObj.label : 'Focused';
+        top.append(jTitle, moodPill);
+
+        const excerpt = document.createElement('p');
+        excerpt.className = 'inspector-entry-note';
+        excerpt.textContent = `${j.gameTitle}${j.note ? ` — ${j.note}` : ''}`;
+        copy.append(top, excerpt);
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'btn btn-secondary btn-sm';
+        openBtn.textContent = 'Journal';
+        openBtn.addEventListener('click', () => openHistoryModal(j.gameId, 'journal'));
+
+        row.append(badgeBox, copy, openBtn);
+        body.append(row);
+      });
+    }
+
+    inspectorPanel.replaceChildren(headRow, body);
+  }
+
+  let selectedBtn = null;
+  weeks.forEach((wk) => {
+    const colEl = document.createElement('div');
+    colEl.className = 'heatmap-week-col';
+    colEl.setAttribute('role', 'row');
+    wk.days.forEach((cell) => {
+      if (cell.isFuture) {
+        const blank = document.createElement('span');
+        blank.className = 'heatmap-cell is-future';
+        blank.setAttribute('aria-hidden', 'true');
+        colEl.append(blank);
+        return;
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSelected = cell.key === ui.heatmapSelectedKey;
+      btn.className = `heatmap-cell heatmap-level-${cell.level}${cell.isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}${cell.journalCount > 0 ? ' has-journal' : ''}`;
+      btn.setAttribute('role', 'gridcell');
+      btn.setAttribute('aria-pressed', String(isSelected));
+      const fullDate = cell.date.toLocaleDateString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+      btn.setAttribute(
+        'aria-label',
+        cell.hours > 0
+          ? `${fullDate}: ${formatHoursLabel(cell.hours)} played (${cell.games.join(', ')})`
+          : `${fullDate}: No playtime logged`
+      );
+      if (isSelected) selectedBtn = btn;
+
+      btn.addEventListener('pointerenter', (e) => showHeatmapTooltip(e, cell));
+      btn.addEventListener('pointermove', (e) => showHeatmapTooltip(e, cell));
+      btn.addEventListener('pointerleave', () => hideD3Tooltip());
+      btn.addEventListener('focus', (e) => showHeatmapTooltip(e, cell));
+      btn.addEventListener('blur', () => hideD3Tooltip());
+      btn.addEventListener('click', (e) => {
+        if (selectedBtn && selectedBtn !== btn) {
+          selectedBtn.classList.remove('is-selected');
+          selectedBtn.setAttribute('aria-pressed', 'false');
+        }
+        selectedBtn = btn;
+        btn.classList.add('is-selected');
+        btn.setAttribute('aria-pressed', 'true');
+        ui.heatmapSelectedKey = cell.key;
+        renderDayInspector(cell.key);
+        showHeatmapTooltip(e, cell);
+      });
+      colEl.append(btn);
+    });
+    weeksHost.append(colEl);
+  });
+
+  bodyRow.append(dayLabels, weeksHost);
+  gridTable.append(monthRow, bodyRow);
+  scrollWrap.append(gridTable);
+
+  const calFooter = document.createElement('div');
+  calFooter.className = 'heatmap-studio-footer';
+  const noteHint = document.createElement('span');
+  noteHint.className = 'helper-text';
+  noteHint.textContent = 'Click any square to inspect daily sessions · Corner dot marks journal entries';
+
+  const legendRow = document.createElement('div');
+  legendRow.className = 'heatmap-legend';
+  const lessLbl = document.createElement('span');
+  lessLbl.textContent = 'Less';
+  legendRow.append(lessLbl);
+  [0, 1, 2, 3, 4].forEach((lvl) => {
+    const sw = document.createElement('span');
+    sw.className = `heatmap-legend-cell heatmap-level-${lvl}`;
+    sw.setAttribute('aria-hidden', 'true');
+    legendRow.append(sw);
+  });
+  const moreLbl = document.createElement('span');
+  moreLbl.textContent = 'More';
+  legendRow.append(moreLbl);
+  calFooter.append(noteHint, legendRow);
+
+  calPanel.append(scrollWrap, calFooter);
+
+  // Bottom 2-column row: Day Inspector + Monthly Habits Breakdown
+  renderDayInspector(ui.heatmapSelectedKey);
+
+  const monthlyPanel = document.createElement('section');
+  monthlyPanel.className = 'stats-panel';
+  const mHead = document.createElement('div');
+  mHead.className = 'stats-panel-head';
+  const mTitle = document.createElement('h2');
+  mTitle.textContent = 'Playtime Cadence & Monthly Split';
+  const mMeta = document.createElement('span');
+  mMeta.className = 'stats-panel-meta';
+  mMeta.textContent = `${consistencyPct}% daily consistency · ${goalDaysHit} goal days`;
+  mHead.append(mTitle, mMeta);
+
+  const habitStats = document.createElement('div');
+  habitStats.className = 'heatmap-habit-grid';
+  [
+    ['Longest Goal Streak', `${longestStreakInRange}d`],
+    ['Peak Weekday', bestWdIdx >= 0 ? `${weekdayNames[bestWdIdx].slice(0, 3)} (${formatHoursLabel(bestWdHrs)})` : '—'],
+    ['Best Week', bestWeekHours > 0 ? `${formatHoursLabel(bestWeekHours)} · ${bestWeekLabel}` : '—'],
+    ['Peak Single Day', peakDayCell ? `${formatHoursLabel(peakDayCell.hours)}` : '—']
+  ].forEach(([lbl, val]) => {
+    const box = document.createElement('div');
+    box.className = 'habit-stat-tile';
+    const k = document.createElement('span');
+    k.textContent = lbl;
+    const v = document.createElement('strong');
+    v.textContent = val;
+    box.append(k, v);
+    habitStats.append(box);
+  });
+
+  const monthArr = [...monthBuckets.values()].slice(-12);
+  const monthChartWrap = document.createElement('div');
+  monthChartWrap.className = 'activity-chart-wrap';
+  monthChartWrap.append(buildMonthlyBarsSvg(monthArr));
+  monthlyPanel.append(mHead, habitStats, monthChartWrap);
+
+  const lowerGrid = document.createElement('div');
+  lowerGrid.className = 'stats-grid-two heatmap-lower-grid';
+  lowerGrid.append(inspectorPanel, monthlyPanel);
+
+  wrap.append(controlsPanel, calPanel, lowerGrid);
+  dom.contentArea.replaceChildren(wrap);
+
+  requestAnimationFrame(() => {
+    if (scrollWrap.scrollWidth > scrollWrap.clientWidth) {
+      scrollWrap.scrollLeft = scrollWrap.scrollWidth;
+    }
+  });
+}
+
+function getAvailableReplayYears(sessions) {
+  const yearSet = new Set([new Date().getFullYear()]);
+  sessions.forEach((s) => {
+    if (s.createdAt) yearSet.add(new Date(s.createdAt).getFullYear());
+  });
+  state.games.forEach((g) => {
+    if (g.completedAt) yearSet.add(new Date(g.completedAt).getFullYear());
+    (g.journal || []).forEach((j) => {
+      if (j.createdAt) yearSet.add(new Date(j.createdAt).getFullYear());
+    });
+  });
+  return [...yearSet].filter((y) => y >= 2000 && y <= 2100).sort((a, b) => b - a);
+}
+
+function computeReplaySnapshot(yearChoice, allSessions) {
+  const isAllTime = yearChoice === 'all';
+  const targetYear = isAllTime ? null : Number(yearChoice);
+
+  const periodSessions = isAllTime
+    ? allSessions
+    : allSessions.filter((s) => new Date(s.createdAt).getFullYear() === targetYear);
+
+  const allJournals = getAllJournalEntries('All');
+  const periodJournals = isAllTime
+    ? allJournals
+    : allJournals.filter((j) => new Date(j.createdAt).getFullYear() === targetYear);
+
+  const completedGames = state.games.filter((g) => {
+    if (g.status !== 'Completed') return false;
+    if (isAllTime) return true;
+    const ts = g.completedAt || g.updatedAt;
+    return ts ? new Date(ts).getFullYear() === targetYear : false;
+  });
+
+  // Compute hours per game: All-Time reflects cumulative library hours; specific year sums logged session hours (plus updated games if no sessions)
+  const gameSessionHoursMap = new Map();
+  periodSessions.forEach((s) => {
+    gameSessionHoursMap.set(
+      s.gameId,
+      Math.round(((gameSessionHoursMap.get(s.gameId) || 0) + Number(s.hours || 0)) * 10) / 10
+    );
+  });
+
+  const rankedGames = state.games
+    .map((g) => {
+      const sesHrs = gameSessionHoursMap.get(g.id) || 0;
+      const hrs = isAllTime ? Number(g.hours || 0) : sesHrs;
+      return { game: g, hours: Math.round(hrs * 10) / 10 };
+    })
+    .filter((entry) => entry.hours > 0 || (isAllTime && entry.game.status === 'Playing'))
+    .sort((a, b) => b.hours - a.hours || (b.game.rating || 0) - (a.game.rating || 0));
+
+  const totalHours = Math.round(rankedGames.reduce((sum, item) => sum + item.hours, 0) * 10) / 10;
+  const maxGameHours = Math.max(1, rankedGames[0]?.hours || 1);
+  const topGames = rankedGames.slice(0, 5).map((item) => ({
+    ...item,
+    sharePct: Math.round((item.hours / maxGameHours) * 100)
+  }));
+
+  const topGame = rankedGames[0]?.game || state.games[0] || null;
+  const topGameHours = rankedGames[0]?.hours || 0;
+
+  // Platform & Genre breakdown weighted by period hours
+  const platformHours = new Map();
+  const genreHours = new Map();
+  rankedGames.forEach(({ game, hours }) => {
+    platformHours.set(game.platform, Math.round(((platformHours.get(game.platform) || 0) + hours) * 10) / 10);
+    const genre = game.genre || 'Adventure';
+    genreHours.set(genre, Math.round(((genreHours.get(genre) || 0) + hours) * 10) / 10);
+  });
+  const topPlatformEntry = [...platformHours.entries()].sort((a, b) => b[1] - a[1])[0];
+  const topGenreEntry = [...genreHours.entries()].sort((a, b) => b[1] - a[1])[0];
+
+  // Peak Month & Busiest Weekday from periodSessions
+  const monthHours = new Map();
+  const weekdayTotals = [0, 0, 0, 0, 0, 0, 0];
+  const activeDayKeys = new Set();
+  periodSessions.forEach((s) => {
+    const d = new Date(s.createdAt);
+    const mName = d.toLocaleDateString(undefined, { month: 'long' });
+    monthHours.set(mName, Math.round(((monthHours.get(mName) || 0) + Number(s.hours || 0)) * 10) / 10);
+    weekdayTotals[d.getDay()] += Number(s.hours || 0);
+    activeDayKeys.add(getDayKey(s.createdAt));
+  });
+  const peakMonthEntry = [...monthHours.entries()].sort((a, b) => b[1] - a[1])[0];
+  const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  let bestWdIdx = -1;
+  let bestWdVal = 0;
+  weekdayTotals.forEach((v, i) => {
+    if (v > bestWdVal) {
+      bestWdVal = v;
+      bestWdIdx = i;
+    }
+  });
+
+  // Dominant mood from periodJournals
+  const moodCounts = new Map();
+  periodJournals.forEach((j) => {
+    moodCounts.set(j.mood || 'focused', (moodCounts.get(j.mood || 'focused') || 0) + 1);
+  });
+  const topMoodEntry = [...moodCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const topMoodLabel = topMoodEntry
+    ? (JOURNAL_MOODS.find((m) => m.id === topMoodEntry[0])?.label || topMoodEntry[0])
+    : 'Focused';
+
+  const ratedGames = state.games.filter((g) => g.rating > 0);
+  const avgRating = ratedGames.length
+    ? (ratedGames.reduce((sum, g) => sum + g.rating, 0) / ratedGames.length).toFixed(1)
+    : '—';
+
+  const goalStreak = computeDailyGoalStreak(allSessions, getDailyGoalMinutes());
+  const unlockedBadgesCount = Object.keys(state.achievements?.unlocked || {}).length;
+
+  let signatureQuote = '';
+  if (topGame) {
+    const topGameJournal = (topGame.journal || [])[0];
+    signatureQuote = topGameJournal?.title || topGameJournal?.note || topGame.notes || '';
+  }
+
+  return {
+    periodLabel: isAllTime ? 'All-Time Replay' : `${targetYear} Gaming Replay`,
+    periodBadge: isAllTime ? 'ALL-TIME REPLAY' : `${targetYear} REPLAY`,
+    isAllTime,
+    totalHours,
+    sessionsCount: periodSessions.length,
+    journalsCount: periodJournals.length,
+    completedCount: completedGames.length,
+    activeDaysCount: activeDayKeys.size,
+    longestStreak: goalStreak.longest,
+    currentStreak: goalStreak.current,
+    avgRating,
+    unlockedBadgesCount,
+    totalBadgesCount: ACHIEVEMENTS_CATALOG.length,
+    topGame,
+    topGameHours,
+    signatureQuote,
+    topGames,
+    topPlatform: topPlatformEntry ? topPlatformEntry[0] : (state.profile.platform || 'PS5'),
+    topPlatformShare: topPlatformEntry && totalHours > 0 ? Math.round((topPlatformEntry[1] / totalHours) * 100) : 0,
+    topGenre: topGenreEntry ? topGenreEntry[0] : 'Adventure',
+    peakMonth: peakMonthEntry ? `${peakMonthEntry[0]} (${formatHoursLabel(peakMonthEntry[1])})` : 'Active Now',
+    busiestWeekday: bestWdIdx >= 0 ? weekdayNames[bestWdIdx] : 'Weekend',
+    topMoodLabel
+  };
+}
+
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function loadCanvasImageSafe(src) {
+  return new Promise((resolve) => {
+    if (!src) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    let settled = false;
+    const done = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = setTimeout(() => done(null), 1200);
+    img.onload = () => {
+      clearTimeout(timer);
+      done(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      done(null);
+    };
+    img.src = src;
+  });
+}
+
+function getReplayThemePalette(themeId) {
+  const accentMap = {
+    cyan: { primary: '#14b8a6', glow: '#65dfc9', deep: '#0b6e7a' },
+    cobalt: { primary: '#3b82f6', glow: '#7dd3fc', deep: '#1d4ed8' },
+    emerald: { primary: '#10b981', glow: '#6ee7b7', deep: '#047857' },
+    amber: { primary: '#f59e0b', glow: '#fcd34d', deep: '#b45309' },
+    rose: { primary: '#ec4899', glow: '#f9a8d4', deep: '#be185d' }
+  };
+  const acc = accentMap[state.preferences?.accent] || accentMap.cyan;
+
+  if (themeId === 'obsidian') {
+    return {
+      bg1: '#07111e',
+      bg2: '#10243a',
+      bg3: '#091829',
+      orb1: 'rgba(20, 184, 166, 0.28)',
+      orb2: 'rgba(59, 130, 246, 0.24)',
+      cardBg: 'rgba(15, 31, 50, 0.84)',
+      cardBorder: 'rgba(255, 255, 255, 0.14)',
+      tileBg: 'rgba(255, 255, 255, 0.06)',
+      ink: '#f0f9ff',
+      inkSub: '#b8d3e4',
+      inkMuted: '#88abc0',
+      accent: acc.glow,
+      accentDeep: acc.primary,
+      trackBg: 'rgba(255, 255, 255, 0.12)'
+    };
+  }
+  if (themeId === 'lagoon') {
+    return {
+      bg1: acc.deep,
+      bg2: acc.primary,
+      bg3: '#0f2b46',
+      orb1: 'rgba(255, 255, 255, 0.22)',
+      orb2: 'rgba(101, 223, 201, 0.26)',
+      cardBg: 'rgba(10, 28, 46, 0.72)',
+      cardBorder: 'rgba(255, 255, 255, 0.26)',
+      tileBg: 'rgba(255, 255, 255, 0.11)',
+      ink: '#ffffff',
+      inkSub: '#ddf7f6',
+      inkMuted: '#a6dbd9',
+      accent: '#65dfc9',
+      accentDeep: acc.primary,
+      trackBg: 'rgba(255, 255, 255, 0.18)'
+    };
+  }
+  // Signature Glass (honors Light vs Dark app mode)
+  const isDark = state.preferences?.theme === 'dark';
+  if (isDark) {
+    return {
+      bg1: '#0b1829',
+      bg2: '#132a42',
+      bg3: '#0c2235',
+      orb1: 'rgba(101, 223, 201, 0.22)',
+      orb2: 'rgba(56, 189, 248, 0.18)',
+      cardBg: 'rgba(17, 36, 56, 0.85)',
+      cardBorder: 'rgba(148, 226, 234, 0.22)',
+      tileBg: 'rgba(255, 255, 255, 0.06)',
+      ink: '#eef8fc',
+      inkSub: '#b8d7e6',
+      inkMuted: '#88adc0',
+      accent: acc.glow,
+      accentDeep: acc.primary,
+      trackBg: 'rgba(255, 255, 255, 0.12)'
+    };
+  }
+  return {
+    bg1: '#5ad8cb',
+    bg2: '#65dfc9',
+    bg3: '#6cdbeb',
+    orb1: 'rgba(255, 255, 255, 0.45)',
+    orb2: 'rgba(11, 110, 122, 0.18)',
+    cardBg: 'rgba(255, 255, 255, 0.88)',
+    cardBorder: 'rgba(255, 255, 255, 0.92)',
+    tileBg: 'rgba(235, 249, 251, 0.85)',
+    ink: '#1f3c61',
+    inkSub: '#3c5f82',
+    inkMuted: '#5b7b99',
+    accent: acc.deep,
+    accentDeep: acc.primary,
+    trackBg: 'rgba(31, 60, 97, 0.12)'
+  };
+}
+
+function getGameCoverSource(game) {
+  if (!game) return '';
+  if (game.customCoverDataUrl) return game.customCoverDataUrl;
+  const preset = PRESET_COVERS.find((c) => c.id === game.coverId);
+  return preset?.type === 'img' ? preset.src : '';
+}
+
+function getAvatarSource() {
+  if (state.profile?.customAvatarDataUrl) return state.profile.customAvatarDataUrl;
+  const preset = PRESET_AVATARS.find((a) => a.id === state.profile?.avatarId);
+  return preset?.type === 'img' ? preset.src : '';
+}
+
+async function generateReplayPngDataUrl(replay, themeId) {
+  const W = 1600;
+  const H = 960;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const pal = getReplayThemePalette(themeId);
+
+  // Ambient backdrop gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+  bgGrad.addColorStop(0, pal.bg1);
+  bgGrad.addColorStop(0.55, pal.bg2);
+  bgGrad.addColorStop(1, pal.bg3);
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Decorative orbs
+  const orb1 = ctx.createRadialGradient(220, 140, 20, 220, 140, 420);
+  orb1.addColorStop(0, pal.orb1);
+  orb1.addColorStop(1, 'transparent');
+  ctx.fillStyle = orb1;
+  ctx.fillRect(0, 0, W, H);
+
+  const orb2 = ctx.createRadialGradient(1380, 820, 20, 1380, 820, 460);
+  orb2.addColorStop(0, pal.orb2);
+  orb2.addColorStop(1, 'transparent');
+  ctx.fillStyle = orb2;
+  ctx.fillRect(0, 0, W, H);
+
+  // Main frosted glass frame
+  const pad = 56;
+  const cardX = pad;
+  const cardY = pad;
+  const cardW = W - pad * 2;
+  const cardH = H - pad * 2;
+  drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, 34);
+  ctx.fillStyle = pal.cardBg;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = pal.cardBorder;
+  ctx.stroke();
+
+  const [avatarImg, coverImg] = await Promise.all([
+    loadCanvasImageSafe(getAvatarSource()),
+    loadCanvasImageSafe(getGameCoverSource(replay.topGame))
+  ]);
+
+  // Header: Avatar + Name + Period Badge
+  const innerX = cardX + 52;
+  const headerY = cardY + 48;
+  const avSize = 86;
+
+  ctx.save();
+  drawRoundedRectPath(ctx, innerX, headerY, avSize, avSize, avSize / 2);
+  ctx.clip();
+  if (avatarImg) {
+    try {
+      ctx.drawImage(avatarImg, innerX, headerY, avSize, avSize);
+    } catch {
+      ctx.fillStyle = pal.accentDeep;
+      ctx.fillRect(innerX, headerY, avSize, avSize);
+    }
+  } else {
+    ctx.fillStyle = pal.accentDeep;
+    ctx.fillRect(innerX, headerY, avSize, avSize);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 32px Poppins, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(createInitialsMonogram(state.profile.name), innerX + avSize / 2, headerY + avSize / 2);
+  }
+  ctx.restore();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = pal.ink;
+  ctx.font = '700 36px Poppins, system-ui, sans-serif';
+  ctx.fillText(state.profile.name || 'Player', innerX + avSize + 24, headerY + 38);
+
+  ctx.fillStyle = pal.inkMuted;
+  ctx.font = '500 20px Poppins, system-ui, sans-serif';
+  ctx.fillText(`${state.profile.handle || '@player'} · ${state.profile.platform || 'PC'}`, innerX + avSize + 24, headerY + 70);
+
+  // Period badge right-aligned
+  const badgeText = replay.periodBadge;
+  ctx.font = '700 18px Poppins, system-ui, sans-serif';
+  const badgeW = Math.max(210, ctx.measureText(badgeText).width + 44);
+  const badgeX = cardX + cardW - 52 - badgeW;
+  const badgeY = headerY + 18;
+  drawRoundedRectPath(ctx, badgeX, badgeY, badgeW, 46, 23);
+  ctx.fillStyle = pal.accentDeep;
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + 23);
+
+  // 4 Hero KPI tiles
+  const kpiY = headerY + avSize + 36;
+  const kpiGap = 20;
+  const kpiTotalW = cardW - 104;
+  const kpiW = (kpiTotalW - kpiGap * 3) / 4;
+  const kpiH = 120;
+  const kpis = [
+    [formatHoursLabel(replay.totalHours), 'Hours Played'],
+    [String(replay.completedCount), 'Games Completed'],
+    [`${replay.longestStreak}d`, 'Best Goal Streak'],
+    [String(replay.sessionsCount), 'Sessions Logged']
+  ];
+  kpis.forEach(([val, lbl], i) => {
+    const x = innerX + i * (kpiW + kpiGap);
+    drawRoundedRectPath(ctx, x, kpiY, kpiW, kpiH, 20);
+    ctx.fillStyle = pal.tileBg;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = pal.cardBorder;
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = pal.accent;
+    ctx.font = '700 40px Poppins, system-ui, sans-serif';
+    ctx.fillText(val, x + 24, kpiY + 58);
+
+    ctx.fillStyle = pal.inkMuted;
+    ctx.font = '500 17px Poppins, system-ui, sans-serif';
+    ctx.fillText(lbl, x + 24, kpiY + 94);
+  });
+
+  // Middle 2 Columns: Signature Game Spotlight (left) + Top Played List (right)
+  const midY = kpiY + kpiH + 28;
+  const midH = 384;
+  const leftW = Math.round(kpiTotalW * 0.45);
+  const rightX = innerX + leftW + 24;
+  const rightW = kpiTotalW - leftW - 24;
+
+  // Spotlight Box
+  drawRoundedRectPath(ctx, innerX, midY, leftW, midH, 24);
+  ctx.fillStyle = pal.tileBg;
+  ctx.fill();
+  ctx.strokeStyle = pal.cardBorder;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.accent;
+  ctx.font = '700 15px Poppins, system-ui, sans-serif';
+  ctx.fillText('SIGNATURE GAME SPOTLIGHT', innerX + 28, midY + 38);
+
+  if (replay.topGame) {
+    const covX = innerX + 28;
+    const covY = midY + 60;
+    const covS = 128;
+    ctx.save();
+    drawRoundedRectPath(ctx, covX, covY, covS, covS, 20);
+    ctx.clip();
+    if (coverImg) {
+      try {
+        ctx.drawImage(coverImg, covX, covY, covS, covS);
+      } catch {
+        ctx.fillStyle = pal.accentDeep;
+        ctx.fillRect(covX, covY, covS, covS);
+      }
+    } else {
+      ctx.fillStyle = pal.accentDeep;
+      ctx.fillRect(covX, covY, covS, covS);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 42px Poppins, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(createInitialsMonogram(replay.topGame.title), covX + covS / 2, covY + covS / 2);
+    }
+    ctx.restore();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = pal.ink;
+    ctx.font = '700 28px Poppins, system-ui, sans-serif';
+    const gTitle = replay.topGame.title.length > 22
+      ? `${replay.topGame.title.slice(0, 21)}…`
+      : replay.topGame.title;
+    ctx.fillText(gTitle, covX + covS + 22, covY + 42);
+
+    ctx.fillStyle = pal.inkSub;
+    ctx.font = '500 18px Poppins, system-ui, sans-serif';
+    ctx.fillText(
+      `${replay.topGame.platform} · ${replay.topGame.genre || 'Adventure'}`,
+      covX + covS + 22,
+      covY + 76
+    );
+
+    ctx.fillStyle = pal.accent;
+    ctx.font = '700 24px Poppins, system-ui, sans-serif';
+    const rateTxt = replay.topGame.rating > 0 ? ` · ★ ${replay.topGame.rating}/5` : '';
+    ctx.fillText(`${formatHoursLabel(replay.topGameHours)} played${rateTxt}`, covX + covS + 22, covY + 114);
+
+    if (replay.signatureQuote) {
+      drawRoundedRectPath(ctx, innerX + 28, covY + covS + 26, leftW - 56, 126, 16);
+      ctx.fillStyle = pal.cardBg;
+      ctx.fill();
+      ctx.fillStyle = pal.inkSub;
+      ctx.font = 'italic 500 18px Poppins, system-ui, sans-serif';
+      const quote = `"${replay.signatureQuote}"`;
+      const words = quote.split(' ');
+      let line = '';
+      let lineY = covY + covS + 64;
+      let linesDrawn = 0;
+      words.forEach((word) => {
+        const test = line ? `${line} ${word}` : word;
+        if (ctx.measureText(test).width > leftW - 104 && linesDrawn < 2) {
+          ctx.fillText(line, innerX + 48, lineY);
+          line = word;
+          lineY += 28;
+          linesDrawn += 1;
+        } else {
+          line = test;
+        }
+      });
+      if (line && linesDrawn < 3) {
+        ctx.fillText(line.length > 52 ? `${line.slice(0, 50)}…` : line, innerX + 48, lineY);
+      }
+    }
+  } else {
+    ctx.fillStyle = pal.inkMuted;
+    ctx.font = '500 20px Poppins, system-ui, sans-serif';
+    ctx.fillText('Log game sessions to highlight your #1 game.', innerX + 28, midY + 110);
+  }
+
+  // Right Box: Top Played Games Bars
+  drawRoundedRectPath(ctx, rightX, midY, rightW, midH, 24);
+  ctx.fillStyle = pal.tileBg;
+  ctx.fill();
+  ctx.strokeStyle = pal.cardBorder;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.accent;
+  ctx.font = '700 15px Poppins, system-ui, sans-serif';
+  ctx.fillText('MOST PLAYED TITLES', rightX + 28, midY + 38);
+
+  const barStartY = midY + 64;
+  const barRowStep = 60;
+  const trackW = rightW - 56;
+  if (replay.topGames.length === 0) {
+    ctx.fillStyle = pal.inkMuted;
+    ctx.font = '500 19px Poppins, system-ui, sans-serif';
+    ctx.fillText('No playtime recorded for this period yet.', rightX + 28, barStartY + 30);
+  } else {
+    replay.topGames.forEach((item, idx) => {
+      const y = barStartY + idx * barRowStep;
+      ctx.fillStyle = pal.ink;
+      ctx.font = '600 18px Poppins, system-ui, sans-serif';
+      const titleTxt = `${idx + 1}. ${item.game.title}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(titleTxt.length > 36 ? `${titleTxt.slice(0, 34)}…` : titleTxt, rightX + 28, y + 18);
+
+      ctx.fillStyle = pal.inkSub;
+      ctx.textAlign = 'right';
+      ctx.font = '700 18px Poppins, system-ui, sans-serif';
+      ctx.fillText(formatHoursLabel(item.hours), rightX + rightW - 28, y + 18);
+
+      drawRoundedRectPath(ctx, rightX + 28, y + 30, trackW, 12, 6);
+      ctx.fillStyle = pal.trackBg;
+      ctx.fill();
+
+      const fillW = Math.max(16, (trackW * item.sharePct) / 100);
+      drawRoundedRectPath(ctx, rightX + 28, y + 30, fillW, 12, 6);
+      ctx.fillStyle = idx === 0 ? pal.accentDeep : pal.accent;
+      ctx.fill();
+    });
+  }
+
+  // Bottom Highlights Strip
+  const botY = midY + midH + 28;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = pal.inkMuted;
+  ctx.font = '500 17px Poppins, system-ui, sans-serif';
+  const highlights = [
+    `Top Platform: ${replay.topPlatform}${replay.topPlatformShare > 0 ? ` (${replay.topPlatformShare}%)` : ''}`,
+    `Top Genre: ${replay.topGenre}`,
+    `Favorite Mood: ${replay.topMoodLabel}`,
+    `Badges: ${replay.unlockedBadgesCount}/${replay.totalBadgesCount}`
+  ].join('   ·   ');
+  ctx.fillText(highlights, innerX, botY + 26);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = pal.accent;
+  ctx.font = '700 17px Poppins, system-ui, sans-serif';
+  ctx.fillText('FM GLASS · LOCAL REPLAY', cardX + cardW - 52, botY + 26);
+
+  return canvas.toDataURL('image/png');
+}
+
+async function downloadReplayPng(replay, themeId) {
+  try {
+    const dataUrl = await generateReplayPngDataUrl(replay, themeId);
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    const slug = replay.isAllTime ? 'all-time' : String(ui.replayYear);
+    a.download = `fm-glass-replay-${slug}.png`;
+    a.click();
+    showToast('Downloaded Gaming Replay PNG');
+  } catch {
+    showToast('Could not render Replay PNG in this browser.');
+  }
+}
+
+async function previewReplayPng(replay, themeId) {
+  try {
+    const dataUrl = await generateReplayPngDataUrl(replay, themeId);
+    openLightbox(dataUrl, `${replay.periodLabel} · Snapshot Preview`);
+  } catch {
+    showToast('Could not preview Replay PNG.');
+  }
+}
+
+async function copyReplayRecap(replay) {
+  const lines = [
+    `FM Glass — ${replay.periodLabel} (${state.profile.name})`,
+    `• Total Hours: ${formatHoursLabel(replay.totalHours)} across ${replay.sessionsCount} sessions`,
+    `• Completed: ${replay.completedCount} games · Best Streak: ${replay.longestStreak}d`,
+    replay.topGame ? `• #1 Game: ${replay.topGame.title} (${formatHoursLabel(replay.topGameHours)})` : '',
+    `• Top Platform: ${replay.topPlatform} · Top Genre: ${replay.topGenre} · Mood: ${replay.topMoodLabel}`,
+    `• Badges Unlocked: ${replay.unlockedBadgesCount}/${replay.totalBadgesCount}`
+  ].filter(Boolean);
+  const text = lines.join('\n');
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    showToast('Copied Replay summary to clipboard');
+  } catch {
+    showToast('Clipboard permission denied in browser.');
+  }
+}
+
+function renderStatsReplayView(allSessions) {
+  const years = getAvailableReplayYears(allSessions);
+  const yearChoice = ui.replayYear === 'all' || years.includes(Number(ui.replayYear))
+    ? String(ui.replayYear)
+    : 'all';
+  ui.replayYear = yearChoice;
+
+  const themeId = ['signature', 'lagoon', 'obsidian'].includes(ui.replayTheme)
+    ? ui.replayTheme
+    : 'signature';
+  ui.replayTheme = themeId;
+
+  const replay = computeReplaySnapshot(yearChoice, allSessions);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'stats-dashboard replay-view';
+
+  // Controls Bar
+  const ctrlPanel = document.createElement('section');
+  ctrlPanel.className = 'stats-panel replay-controls-panel';
+  const ctrlHead = document.createElement('div');
+  ctrlHead.className = 'stats-panel-head';
+
+  const ctrlLeft = document.createElement('div');
+  ctrlLeft.className = 'replay-filter-stack';
+
+  const periodGroup = document.createElement('div');
+  periodGroup.className = 'filter-group';
+  periodGroup.setAttribute('role', 'group');
+  periodGroup.setAttribute('aria-label', 'Replay time period');
+  [['all', 'All-Time'], ...years.map((y) => [String(y), String(y)])].forEach(([val, lbl]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-btn${yearChoice === val ? ' is-active' : ''}`;
+    btn.textContent = lbl;
+    btn.setAttribute('aria-pressed', String(yearChoice === val));
+    btn.addEventListener('click', () => {
+      ui.replayYear = val;
+      renderStatsView();
+    });
+    periodGroup.append(btn);
+  });
+
+  const styleGroup = document.createElement('div');
+  styleGroup.className = 'filter-group';
+  styleGroup.setAttribute('role', 'group');
+  styleGroup.setAttribute('aria-label', 'Replay card visual theme');
+  [
+    ['signature', 'Signature Glass'],
+    ['lagoon', 'Lagoon'],
+    ['obsidian', 'Obsidian']
+  ].forEach(([id, lbl]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-btn${themeId === id ? ' is-active' : ''}`;
+    btn.textContent = lbl;
+    btn.setAttribute('aria-pressed', String(themeId === id));
+    btn.addEventListener('click', () => {
+      ui.replayTheme = id;
+      renderStatsView();
+    });
+    styleGroup.append(btn);
+  });
+
+  ctrlLeft.append(periodGroup, styleGroup);
+
+  const actions = document.createElement('div');
+  actions.className = 'replay-export-actions';
+
+  const previewBtn = document.createElement('button');
+  previewBtn.type = 'button';
+  previewBtn.id = 'previewReplayPngBtn';
+  previewBtn.className = 'btn btn-secondary btn-sm';
+  previewBtn.textContent = 'Preview PNG';
+  previewBtn.addEventListener('click', () => previewReplayPng(replay, themeId));
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.id = 'copyReplaySummaryBtn';
+  copyBtn.className = 'btn btn-secondary btn-sm';
+  copyBtn.textContent = 'Copy Recap';
+  copyBtn.addEventListener('click', () => copyReplayRecap(replay));
+
+  const dlBtn = document.createElement('button');
+  dlBtn.type = 'button';
+  dlBtn.id = 'downloadReplayPngBtn';
+  dlBtn.className = 'btn btn-primary btn-sm';
+  dlBtn.textContent = 'Download PNG';
+  dlBtn.addEventListener('click', () => downloadReplayPng(replay, themeId));
+
+  actions.append(previewBtn, copyBtn, dlBtn);
+  ctrlHead.append(ctrlLeft, actions);
+  ctrlPanel.append(ctrlHead);
+
+  // Visual Replay Showcase Card
+  const card = document.createElement('article');
+  card.className = `replay-card theme--${themeId}`;
+  card.id = 'replayCardPreview';
+
+  const cardTop = document.createElement('div');
+  cardTop.className = 'replay-card-head';
+  const userIdent = document.createElement('div');
+  userIdent.className = 'replay-user-ident';
+  const avWrap = document.createElement('div');
+  avWrap.className = 'replay-avatar';
+  avWrap.append(renderAvatarNode(state.profile.avatarId, state.profile.customAvatarDataUrl, state.profile.name));
+  const userCopy = document.createElement('div');
+  userCopy.className = 'replay-user-copy';
+  const uName = document.createElement('h2');
+  uName.textContent = state.profile.name;
+  const uMeta = document.createElement('span');
+  uMeta.textContent = `${state.profile.handle || '@player'} · ${state.profile.platform || 'PS5'}`;
+  userCopy.append(uName, uMeta);
+  userIdent.append(avWrap, userCopy);
+
+  const periodPill = document.createElement('span');
+  periodPill.className = 'replay-period-badge';
+  periodPill.textContent = replay.periodBadge;
+  cardTop.append(userIdent, periodPill);
+
+  // 4 Hero Metrics inside Card
+  const kpiGrid = document.createElement('div');
+  kpiGrid.className = 'replay-kpi-grid';
+  [
+    [formatHoursLabel(replay.totalHours), 'Hours Played'],
+    [String(replay.completedCount), 'Completed Games'],
+    [`${replay.longestStreak}d`, 'Best Goal Streak'],
+    [String(replay.sessionsCount), 'Sessions Logged']
+  ].forEach(([val, lbl]) => {
+    const tile = document.createElement('div');
+    tile.className = 'replay-kpi-tile';
+    const v = document.createElement('strong');
+    v.textContent = val;
+    const l = document.createElement('span');
+    l.textContent = lbl;
+    tile.append(v, l);
+    kpiGrid.append(tile);
+  });
+
+  // 2-col Spotlight + Top Played
+  const mainGrid = document.createElement('div');
+  mainGrid.className = 'replay-main-grid';
+
+  const spotlight = document.createElement('div');
+  spotlight.className = 'replay-spotlight-box';
+  const spTag = document.createElement('span');
+  spTag.className = 'replay-box-eyebrow';
+  spTag.textContent = 'SIGNATURE GAME SPOTLIGHT';
+  spotlight.append(spTag);
+
+  if (replay.topGame && replay.totalHours > 0) {
+    const spHero = document.createElement('div');
+    spHero.className = 'replay-spotlight-hero';
+    const cov = document.createElement('div');
+    cov.className = 'replay-spotlight-cover';
+    cov.append(renderCoverNode(replay.topGame.coverId, replay.topGame.customCoverDataUrl, replay.topGame.title));
+
+    const spInfo = document.createElement('div');
+    spInfo.className = 'replay-spotlight-info';
+    const spTitle = document.createElement('h3');
+    spTitle.textContent = replay.topGame.title;
+    const spMeta = document.createElement('p');
+    spMeta.textContent = `${replay.topGame.platform} · ${replay.topGame.genre || 'Adventure'}`;
+    const spHours = document.createElement('strong');
+    spHours.textContent = `${formatHoursLabel(replay.topGameHours)} played${replay.topGame.rating > 0 ? ` · ★ ${replay.topGame.rating}/5` : ''}`;
+    spInfo.append(spTitle, spMeta, spHours);
+    spHero.append(cov, spInfo);
+    spotlight.append(spHero);
+
+    if (replay.signatureQuote) {
+      const qBox = document.createElement('blockquote');
+      qBox.className = 'replay-quote-box';
+      qBox.textContent = `"${replay.signatureQuote}"`;
+      spotlight.append(qBox);
+    }
+  } else {
+    const emptyP = document.createElement('p');
+    emptyP.className = 'replay-empty-copy';
+    emptyP.textContent = 'No playtime recorded in this period yet. Log sessions on your active games to populate this Replay card.';
+    spotlight.append(emptyP);
+  }
+
+  const topBox = document.createElement('div');
+  topBox.className = 'replay-top-box';
+  const topTag = document.createElement('span');
+  topTag.className = 'replay-box-eyebrow';
+  topTag.textContent = 'MOST PLAYED TITLES';
+  topBox.append(topTag);
+
+  if (replay.topGames.length === 0) {
+    const emptyTop = document.createElement('p');
+    emptyTop.className = 'replay-empty-copy';
+    emptyTop.textContent = 'No games with hours logged in this window.';
+    topBox.append(emptyTop);
+  } else {
+    const barsList = document.createElement('div');
+    barsList.className = 'replay-bars-list';
+    replay.topGames.forEach((item, idx) => {
+      const row = document.createElement('div');
+      row.className = 'replay-bar-row';
+      const labelRow = document.createElement('div');
+      labelRow.className = 'replay-bar-head';
+      const t = document.createElement('span');
+      t.textContent = `${idx + 1}. ${item.game.title}`;
+      const h = document.createElement('strong');
+      h.textContent = formatHoursLabel(item.hours);
+      labelRow.append(t, h);
+
+      const track = document.createElement('div');
+      track.className = 'replay-bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'replay-bar-fill';
+      fill.style.width = `${Math.max(8, item.sharePct)}%`;
+      track.append(fill);
+
+      row.append(labelRow, track);
+      barsList.append(row);
+    });
+    topBox.append(barsList);
+  }
+
+  mainGrid.append(spotlight, topBox);
+
+  // Bottom Insights Bar
+  const footerGrid = document.createElement('div');
+  footerGrid.className = 'replay-highlights-grid';
+  [
+    ['Top Platform', `${replay.topPlatform}${replay.topPlatformShare > 0 ? ` (${replay.topPlatformShare}%)` : ''}`],
+    ['Top Genre', replay.topGenre],
+    ['Peak Month', replay.peakMonth],
+    ['Favorite Mood', replay.topMoodLabel],
+    ['Avg Rating', replay.avgRating === '—' ? '—' : `★ ${replay.avgRating}`],
+    ['Badges Earned', `${replay.unlockedBadgesCount}/${replay.totalBadgesCount}`]
+  ].forEach(([k, v]) => {
+    const cell = document.createElement('div');
+    cell.className = 'replay-highlight-cell';
+    const lbl = document.createElement('span');
+    lbl.textContent = k;
+    const val = document.createElement('strong');
+    val.textContent = v;
+    cell.append(lbl, val);
+    footerGrid.append(cell);
+  });
+
+  card.append(cardTop, kpiGrid, mainGrid, footerGrid);
+  wrap.append(ctrlPanel, card);
+  dom.contentArea.replaceChildren(wrap);
+}
+
+function renderLibraryInsightsView() {
+  const games = state.games;
+  const sessions = getAllSessions();
+  const shelves = getShelves();
+  const queueIds = getPlayQueueIds();
+
+  const totalGames = games.length;
+  const completedGames = games.filter((g) => g.status === 'Completed');
+  const backlogAndPaused = games.filter((g) => g.status === 'Backlog' || g.status === 'Paused');
+  const playingGames = games.filter((g) => g.status === 'Playing');
+  const completionRate = totalGames > 0 ? Math.round((completedGames.length / totalGames) * 100) : 0;
+  const totalHours = Math.round(games.reduce((s, g) => s + Number(g.hours || 0), 0) * 10) / 10;
+  const avgGameHours = totalGames > 0 ? Math.round((totalHours / totalGames) * 10) / 10 : 0;
+
+  // 30-day session pace
+  const cutoff30 = Date.now() - 1000 * 60 * 60 * 24 * 30;
+  const hours30d = sessions
+    .filter((s) => Number(s.createdAt) >= cutoff30)
+    .reduce((s, x) => s + Number(x.hours || 0), 0);
+  const weeklyPace = Math.round((hours30d / 4.3) * 10) / 10;
+  const completedWithHours = completedGames.filter((g) => Number(g.hours || 0) > 0);
+  const avgFinishHours = completedWithHours.length > 0
+    ? Math.round((completedWithHours.reduce((s, g) => s + Number(g.hours), 0) / completedWithHours.length) * 10) / 10
+    : 22;
+
+  const queueGames = queueIds
+    .map((id) => games.find((g) => g.id === id))
+    .filter(Boolean);
+  const estQueueHoursLeft = queueGames.reduce((sum, g) => {
+    const pctDone = Math.max(0, Math.min(100, Number(g.progress || 0)));
+    const remainingFactor = Math.max(0.15, (100 - pctDone) / 100);
+    return sum + avgFinishHours * remainingFactor;
+  }, 0);
+  const estQueueWeeks = weeklyPace > 0 ? Math.max(1, Math.round(estQueueHoursLeft / weeklyPace)) : 0;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'stats-dashboard library-insights-view';
+
+  // KPI Strip
+  const kpi = document.createElement('section');
+  kpi.className = 'stats-kpi-grid';
+  [
+    [String(totalGames), 'Tracked Titles'],
+    [`${completionRate}%`, 'Completion Rate'],
+    [formatHoursLabel(avgGameHours), 'Avg Hours / Game'],
+    [String(queueGames.length), 'In Play Queue']
+  ].forEach(([val, lbl]) => {
+    const item = document.createElement('div');
+    item.className = 'stat-item';
+    const v = document.createElement('span');
+    v.className = 'stat-value';
+    v.textContent = val;
+    const l = document.createElement('span');
+    l.className = 'stat-label';
+    l.textContent = lbl;
+    item.append(v, l);
+    kpi.append(item);
+  });
+
+  // Backlog Forecast & Pace Card
+  const forecastPanel = document.createElement('section');
+  forecastPanel.className = 'stats-panel insights-forecast-panel';
+  const fHead = document.createElement('div');
+  fHead.className = 'stats-panel-head';
+  const fTitleWrap = document.createElement('div');
+  fTitleWrap.className = 'achievements-title-wrap';
+  const fTitle = document.createElement('h2');
+  fTitle.textContent = 'Backlog Pace & Queue Forecast';
+  const fMeta = document.createElement('span');
+  fMeta.className = 'stats-panel-meta';
+  fMeta.textContent = completedWithHours.length > 0
+    ? `Estimated using your ${formatHoursLabel(avgFinishHours)} avg per completed game`
+    : `Estimated using ${formatHoursLabel(avgFinishHours)} baseline per title`;
+  fTitleWrap.append(fTitle, fMeta);
+
+  const fActions = document.createElement('div');
+  fActions.className = 'insight-head-actions';
+  const queueBtn = document.createElement('button');
+  queueBtn.type = 'button';
+  queueBtn.className = 'btn btn-secondary btn-sm';
+  queueBtn.textContent = 'Open Play Queue';
+  queueBtn.addEventListener('click', () => {
+    ui.librarySubView = 'collection';
+    renderApp();
+  });
+  const pickBtn = document.createElement('button');
+  pickBtn.type = 'button';
+  pickBtn.className = 'btn btn-primary btn-sm';
+  pickBtn.textContent = 'Pick Next';
+  pickBtn.addEventListener('click', () => openBacklogPicker());
+  fActions.append(queueBtn, pickBtn);
+  fHead.append(fTitleWrap, fActions);
+
+  const fGrid = document.createElement('div');
+  fGrid.className = 'insights-forecast-grid';
+  [
+    ['30-Day Pace', weeklyPace > 0 ? `${formatHoursLabel(weeklyPace)} / wk` : 'No recent sessions'],
+    ['Active vs Backlog', `${playingGames.length} Playing · ${backlogAndPaused.length} Waiting`],
+    ['Queue Burn-Down', queueGames.length === 0 ? 'Queue empty' : estQueueWeeks > 0 ? `~${estQueueWeeks} ${estQueueWeeks === 1 ? 'week' : 'weeks'} (${formatHoursLabel(Math.round(estQueueHoursLeft))} left)` : `${formatHoursLabel(Math.round(estQueueHoursLeft))} est.`]
+  ].forEach(([k, v]) => {
+    const tile = document.createElement('div');
+    tile.className = 'habit-stat-tile';
+    const lbl = document.createElement('span');
+    lbl.textContent = k;
+    const val = document.createElement('strong');
+    val.textContent = v;
+    tile.append(lbl, val);
+    fGrid.append(tile);
+  });
+  forecastPanel.append(fHead, fGrid);
+
+  // Custom Shelves Breakdown
+  const shelvesPanel = document.createElement('section');
+  shelvesPanel.className = 'stats-panel';
+  const shHead = document.createElement('div');
+  shHead.className = 'stats-panel-head';
+  const shTitle = document.createElement('h2');
+  shTitle.textContent = 'Custom Shelves Breakdown';
+  const manageBtn = document.createElement('button');
+  manageBtn.type = 'button';
+  manageBtn.className = 'btn btn-secondary btn-sm';
+  manageBtn.textContent = 'Manage Shelves';
+  manageBtn.addEventListener('click', () => openShelfManagerModal());
+  shHead.append(shTitle, manageBtn);
+
+  const shelvesGrid = document.createElement('div');
+  shelvesGrid.className = 'insights-shelves-grid';
+  if (shelves.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'helper-text';
+    empty.textContent = 'Create custom shelves to organize your collection and track progress per collection.';
+    shelvesPanel.append(shHead, empty);
+  } else {
+    shelves.forEach((shelf) => {
+      const members = games.filter((g) => (g.shelfIds || []).includes(shelf.id));
+      const sHours = Math.round(members.reduce((s, g) => s + Number(g.hours || 0), 0) * 10) / 10;
+      const avgPct = members.length
+        ? Math.round(members.reduce((s, g) => s + Number(g.progress || 0), 0) / members.length)
+        : 0;
+
+      const card = document.createElement('div');
+      card.className = 'insight-shelf-card';
+      const top = document.createElement('div');
+      top.className = 'insight-shelf-top';
+      const ident = document.createElement('div');
+      ident.className = 'insight-shelf-ident';
+      const dot = document.createElement('span');
+      dot.className = `shelf-dot shelf-color--${shelf.color}`;
+      const name = document.createElement('strong');
+      name.textContent = shelf.name;
+      ident.append(dot, name);
+
+      const filterBtn = document.createElement('button');
+      filterBtn.type = 'button';
+      filterBtn.className = 'link-btn-inline';
+      filterBtn.textContent = 'Open →';
+      filterBtn.addEventListener('click', () => {
+        ui.librarySubView = 'collection';
+        ui.shelfFilter = shelf.id;
+        ui.statusFilter = 'All';
+        renderApp();
+      });
+      top.append(ident, filterBtn);
+
+      const meta = document.createElement('p');
+      meta.className = 'insight-shelf-meta';
+      meta.textContent = `${members.length} ${members.length === 1 ? 'game' : 'games'} · ${formatHoursLabel(sHours)} · ${avgPct}% avg progress`;
+
+      const track = document.createElement('div');
+      track.className = 'meter-track';
+      const fill = document.createElement('div');
+      fill.className = 'meter-fill';
+      fill.style.width = `${avgPct}%`;
+      track.append(fill);
+
+      card.append(top, meta, track);
+      shelvesGrid.append(card);
+    });
+    shelvesPanel.append(shHead, shelvesGrid);
+  }
+
+  // Bottom 2-col: Top Tags Matrix + Priority Backlog Picks
+  const lowerGrid = document.createElement('div');
+  lowerGrid.className = 'stats-grid-two';
+
+  const tagsPanel = document.createElement('section');
+  tagsPanel.className = 'stats-panel';
+  const tHead = document.createElement('div');
+  tHead.className = 'stats-panel-head';
+  const tTitle = document.createElement('h2');
+  tTitle.textContent = 'Library Tags Explorer';
+  const tMeta = document.createElement('span');
+  tMeta.className = 'stats-panel-meta';
+  tMeta.textContent = 'Click any tag to filter Collection';
+  tHead.append(tTitle, tMeta);
+
+  const tagMap = new Map();
+  games.forEach((g) => {
+    (g.tags || []).forEach((tag) => {
+      const cur = tagMap.get(tag) || { count: 0, hours: 0 };
+      cur.count += 1;
+      cur.hours = Math.round((cur.hours + Number(g.hours || 0)) * 10) / 10;
+      tagMap.set(tag, cur);
+    });
+  });
+  const topTags = [...tagMap.entries()].sort((a, b) => b[1].count - a[1].count || b[1].hours - a[1].hours).slice(0, 12);
+
+  const tagGrid = document.createElement('div');
+  tagGrid.className = 'insight-tags-cloud';
+  if (topTags.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'helper-text';
+    empty.textContent = 'Add tags inside Edit Game to slice your collection by mood, co-op, or genre.';
+    tagsPanel.append(tHead, empty);
+  } else {
+    topTags.forEach(([tag, info]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'insight-tag-btn';
+      btn.textContent = `#${tag} · ${info.count} (${formatHoursLabel(info.hours)})`;
+      btn.addEventListener('click', () => {
+        ui.librarySubView = 'collection';
+        ui.search = tag;
+        dom.searchInput.value = tag;
+        renderApp();
+      });
+      tagGrid.append(btn);
+    });
+    tagsPanel.append(tHead, tagGrid);
+  }
+
+  const prioPanel = document.createElement('section');
+  prioPanel.className = 'stats-panel';
+  const pHead = document.createElement('div');
+  pHead.className = 'stats-panel-head';
+  const pTitle = document.createElement('h2');
+  pTitle.textContent = 'High-Priority Backlog Picks';
+  const pMeta = document.createElement('span');
+  pMeta.className = 'stats-panel-meta';
+  pMeta.textContent = `${backlogAndPaused.length} waiting`;
+  pHead.append(pTitle, pMeta);
+
+  const prioList = document.createElement('div');
+  prioList.className = 'rank-list';
+  const priorityRank = { High: 0, Normal: 1, Low: 2 };
+  const topBacklog = [...backlogAndPaused]
+    .sort((a, b) => (priorityRank[a.priority] ?? 1) - (priorityRank[b.priority] ?? 1) || a.progress - b.progress)
+    .slice(0, 4);
+
+  if (topBacklog.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'helper-text';
+    empty.textContent = 'Your backlog is clear! Add upcoming titles or mark goals complete.';
+    prioPanel.append(pHead, empty);
+  } else {
+    topBacklog.forEach((g) => {
+      const row = document.createElement('div');
+      row.className = 'rank-row insight-pick-row';
+      const left = document.createElement('div');
+      left.className = 'insight-pick-copy';
+      const rt = document.createElement('span');
+      rt.className = 'rank-title';
+      rt.textContent = g.title;
+      const rs = document.createElement('span');
+      rs.className = 'insight-pick-meta';
+      rs.textContent = `${g.platform} · ${g.priority || 'Normal'} priority · ${g.progress}%`;
+      left.append(rt, rs);
+
+      const act = document.createElement('button');
+      act.type = 'button';
+      act.className = 'btn btn-secondary btn-sm';
+      const inQ = isGameInQueue(g.id);
+      act.textContent = inQ ? 'In Queue' : '+ Queue';
+      act.addEventListener('click', () => {
+        toggleGameInQueue(g.id);
+        renderLibraryInsightsView();
+      });
+      row.append(left, act);
+      prioList.append(row);
+    });
+    prioPanel.append(pHead, prioList);
+  }
+
+  lowerGrid.append(tagsPanel, prioPanel);
+  wrap.append(kpi, forecastPanel, shelvesPanel, lowerGrid);
+  dom.contentArea.replaceChildren(wrap);
 }
 
 function showD3Tooltip(event, datum, metric) {
@@ -4755,6 +6616,7 @@ function jumpToAchievements() {
   ui.achievementToastActive = false;
   ui.achievementQueue = [];
   ui.tab = 'stats';
+  ui.statsSubView = 'overview';
   closeMobileSidebar();
   closeAllModals();
   renderApp();
@@ -4891,6 +6753,7 @@ function createProgressRingSvg({ size, strokeWidth, pct, colorVar, label, subLab
 
 function jumpToMonthlyGoals() {
   ui.tab = 'stats';
+  ui.statsSubView = 'overview';
   closeMobileSidebar();
   closeAllModals();
   renderApp();
@@ -5196,8 +7059,14 @@ function renderApp() {
   hideD3Tooltip();
   const headings = {
     games: ['Active Games', 'Track live progress across the games you are playing now.'],
-    library: ['Game Library', 'Browse, filter, and organize your full game collection.'],
-    stats: ['Gaming Stats', 'Track monthly goals, play streaks, and hours across your library.'],
+    library: ui.librarySubView === 'insights'
+      ? ['Collection Insights', 'Understand backlog pace, custom shelves, and tag distribution across your library.']
+      : ['Game Library', 'Browse, filter, and organize your full game collection.'],
+    stats: ui.statsSubView === 'heatmap'
+      ? ['Playtime Heatmap', 'Inspect daily sessions, journal reflections, and consistency across the year.']
+      : ui.statsSubView === 'replay'
+        ? ['Gaming Replay', 'Explore your highlights card and export a downloadable PNG snapshot.']
+        : ['Gaming Stats', 'Track monthly goals, play streaks, and hours across your library.'],
     streams: ['Live Streams', 'Follow creators and jump straight into games you want to track.'],
     new: ['New & Upcoming', 'Keep tabs on recent launches and save upcoming games to your wishlist.']
   };
@@ -5211,11 +7080,14 @@ function renderApp() {
   renderBackupBanner();
   renderSummaryStats();
   renderDailyStreakWidget();
+  renderSubviewTabs();
   renderToolbar();
 
   if (ui.tab === 'games') renderGamesView(true);
-  else if (ui.tab === 'library') renderGamesView(false);
-  else if (ui.tab === 'stats') renderStatsView();
+  else if (ui.tab === 'library') {
+    if (ui.librarySubView === 'insights') renderLibraryInsightsView();
+    else renderGamesView(false);
+  } else if (ui.tab === 'stats') renderStatsView();
   else if (ui.tab === 'streams') renderStreamsView();
   else renderNewReleasesView();
 }
@@ -6447,6 +8319,57 @@ function getCommandPaletteItems(query) {
       }
     },
     {
+      id: 'act-heatmap',
+      group: 'Analytics',
+      title: 'Open Playtime Heatmap Studio',
+      subtitle: 'Inspect 3m, 6m, or 12m calendar and daily session logs',
+      badge: 'Stats',
+      keywords: 'heatmap calendar year daily sessions streak analytics',
+      run: () => {
+        ui.tab = 'stats';
+        ui.statsSubView = 'heatmap';
+        renderApp();
+      }
+    },
+    {
+      id: 'act-replay',
+      group: 'Analytics',
+      title: 'Open Gaming Replay Card',
+      subtitle: 'View Year-in-Review highlights and export PNG snapshot',
+      badge: 'Replay',
+      keywords: 'replay year review wrap snapshot png share card',
+      run: () => {
+        ui.tab = 'stats';
+        ui.statsSubView = 'replay';
+        renderApp();
+      }
+    },
+    {
+      id: 'act-replay-png',
+      group: 'Analytics',
+      title: 'Download Gaming Replay PNG',
+      subtitle: 'Export your shareable high-res Replay snapshot card',
+      badge: 'PNG',
+      keywords: 'download png image replay snapshot card export',
+      run: () => {
+        const replay = computeReplaySnapshot(ui.replayYear || 'all', getAllSessions());
+        downloadReplayPng(replay, ui.replayTheme || 'signature');
+      }
+    },
+    {
+      id: 'act-library-insights',
+      group: 'Analytics',
+      title: 'Open Library Collection Insights',
+      subtitle: 'View backlog pace forecast, shelf progress, and tags explorer',
+      badge: 'Library',
+      keywords: 'insights shelves tags backlog forecast completion rate',
+      run: () => {
+        ui.tab = 'library';
+        ui.librarySubView = 'insights';
+        renderApp();
+      }
+    },
+    {
       id: 'act-export-json',
       group: 'Actions',
       title: 'Export JSON Backup',
@@ -6469,7 +8392,7 @@ function getCommandPaletteItems(query) {
   const navTabs = [
     { id: 'tab-games', title: 'Go to Active Games', tab: 'games', subtitle: 'Playing queue, quick log & streak' },
     { id: 'tab-library', title: 'Go to Game Library', tab: 'library', subtitle: 'All statuses, custom shelves & tags' },
-    { id: 'tab-stats', title: 'Go to Gaming Stats', tab: 'stats', subtitle: 'Heatmap, charts, goals & achievements' },
+    { id: 'tab-stats', title: 'Go to Gaming Stats', tab: 'stats', subtitle: 'Overview, full-year heatmap & Gaming Replay' },
     { id: 'tab-streams', title: 'Go to Live Streams', tab: 'streams', subtitle: 'Followed creators & streams' },
     { id: 'tab-new', title: 'Go to New & Upcoming', tab: 'new', subtitle: 'Upcoming releases & wishlist' }
   ].map((t) => ({
