@@ -647,6 +647,37 @@ function normalizeShelf(raw) {
   };
 }
 
+function isSafeSteamImageUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host.endsWith('.steamstatic.com') ||
+      host.endsWith('.steampowered.com') ||
+      host === 'avatars.steamstatic.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function normalizeStoreMeta(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const appIdNum = Number(raw.appId);
+  const appId = Number.isInteger(appIdNum) && appIdNum > 0 ? appIdNum : 0;
+  const developer = typeof raw.developer === 'string' ? raw.developer.trim().slice(0, 60) : '';
+  const yearNum = Number(raw.releaseYear);
+  const releaseYear = Number.isInteger(yearNum) && yearNum >= 1970 && yearNum <= 2035 ? yearNum : 0;
+  const mcNum = Number(raw.metacritic);
+  const metacritic = Number.isFinite(mcNum) && mcNum > 0 && mcNum <= 100 ? Math.round(mcNum) : 0;
+  const shortDesc = typeof raw.shortDesc === 'string' ? raw.shortDesc.trim().slice(0, 220) : '';
+  const coverUrl = isSafeSteamImageUrl(raw.coverUrl) ? raw.coverUrl.trim() : '';
+  if (!appId && !developer && !releaseYear && !metacritic && !shortDesc && !coverUrl) return null;
+  return { appId, developer, releaseYear, metacritic, shortDesc, coverUrl };
+}
+
 function normalizeGame(raw) {
   const title = typeof raw?.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 80) : 'Untitled Game';
   const platform = PLATFORMS.includes(raw?.platform) && raw.platform !== 'All' ? raw.platform : 'PC';
@@ -660,6 +691,10 @@ function normalizeGame(raw) {
     typeof raw?.customCoverDataUrl === 'string' && raw.customCoverDataUrl.startsWith('data:image/')
       ? raw.customCoverDataUrl
       : '';
+  const storeMeta = normalizeStoreMeta(raw?.storeMeta);
+  const coverUrl = isSafeSteamImageUrl(raw?.coverUrl)
+    ? raw.coverUrl.trim()
+    : (storeMeta?.coverUrl || '');
   const sessions = Array.isArray(raw?.sessions) ? raw.sessions.map(normalizeSession) : [];
   const checklist = Array.isArray(raw?.checklist)
     ? raw.checklist.map(normalizeChecklistItem).filter(Boolean)
@@ -684,6 +719,8 @@ function normalizeGame(raw) {
     rating,
     coverId,
     customCoverDataUrl,
+    coverUrl,
+    storeMeta,
     notes: typeof raw?.notes === 'string' ? raw.notes.slice(0, 240) : '',
     tags,
     shelfIds,
@@ -956,6 +993,8 @@ let ui = {
   draggingQueueId: null,
   selectedCoverId: 'assassins',
   pendingCustomCover: '',
+  pendingStoreCoverUrl: '',
+  pendingStoreMeta: null,
   selectedAvatarId: 'user-default',
   pendingCustomAvatar: '',
   modalGameRating: 0,
@@ -1199,7 +1238,7 @@ function createAvatarSvgNode(bg1, bg2, accent, initials) {
   });
 }
 
-function renderCoverNode(coverId, customDataUrl, titleText) {
+function renderCoverNode(coverId, customDataUrl, titleText, coverUrl = '') {
   if (customDataUrl && customDataUrl.startsWith('data:image/')) {
     const img = document.createElement('img');
     img.src = customDataUrl;
@@ -1208,20 +1247,36 @@ function renderCoverNode(coverId, customDataUrl, titleText) {
     return img;
   }
   const preset = PRESET_COVERS.find((c) => c.id === coverId) || PRESET_COVERS[3];
-  if (preset.type === 'img') {
+  const makeFallbackNode = () => {
+    if (preset.type === 'img') {
+      const fImg = document.createElement('img');
+      fImg.src = preset.src;
+      fImg.alt = `${titleText} cover`;
+      fImg.referrerPolicy = 'no-referrer';
+      fImg.onerror = () => {
+        const p = fImg.parentElement;
+        if (p) p.replaceChildren(createCoverSvgNode('#0b6e7a', '#35c9c3', createInitialsMonogram(titleText)));
+      };
+      return fImg;
+    }
+    return createCoverSvgNode(preset.bg1, preset.bg2, createInitialsMonogram(titleText));
+  };
+
+  if (coverUrl && isSafeSteamImageUrl(coverUrl)) {
     const img = document.createElement('img');
-    img.src = preset.src;
+    img.src = coverUrl;
     img.alt = `${titleText} cover`;
+    img.loading = 'lazy';
     img.referrerPolicy = 'no-referrer';
     img.onerror = () => {
       const parent = img.parentElement;
       if (parent) {
-        parent.replaceChildren(createCoverSvgNode('#0b6e7a', '#35c9c3', createInitialsMonogram(titleText)));
+        parent.replaceChildren(makeFallbackNode());
       }
     };
     return img;
   }
-  return createCoverSvgNode(preset.bg1, preset.bg2, createInitialsMonogram(titleText));
+  return makeFallbackNode();
 }
 
 function renderAvatarNode(avatarId, customDataUrl, nameText) {
@@ -1505,6 +1560,7 @@ const dom = {
   bulkApplyShelfBtn: document.getElementById('bulkApplyShelfBtn'),
   bulkTagInput: document.getElementById('bulkTagInput'),
   bulkApplyTagBtn: document.getElementById('bulkApplyTagBtn'),
+  bulkEnrichBtn: document.getElementById('bulkEnrichBtn'),
   bulkDeleteBtn: document.getElementById('bulkDeleteBtn'),
   focusOverlayBackdrop: document.getElementById('focusOverlayBackdrop'),
   focusStatusPill: document.getElementById('focusStatusPill'),
@@ -1906,7 +1962,7 @@ function renderPlayQueuePanel() {
 
     const cover = document.createElement('div');
     cover.className = 'queue-item-cover';
-    cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title));
+    cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title, game.coverUrl));
 
     const copy = document.createElement('div');
     copy.className = 'queue-item-copy';
@@ -2094,6 +2150,7 @@ function renderBulkActionBar() {
   if (dom.bulkApplyShelfBtn) dom.bulkApplyShelfBtn.disabled = !hasSelection || getShelves().length === 0;
   if (dom.bulkTagInput) dom.bulkTagInput.disabled = !hasSelection;
   if (dom.bulkApplyTagBtn) dom.bulkApplyTagBtn.disabled = !hasSelection;
+  if (dom.bulkEnrichBtn) dom.bulkEnrichBtn.disabled = !hasSelection;
   if (dom.bulkDeleteBtn) dom.bulkDeleteBtn.disabled = !hasSelection;
 
   if (dom.bulkShelfSelect) {
@@ -2282,7 +2339,7 @@ function buildGameCard(game) {
 
   const cover = document.createElement('div');
   cover.className = 'card-cover';
-  cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title), selectWrap);
+  cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title, game.coverUrl), selectWrap);
 
   const info = document.createElement('div');
   info.className = 'card-info';
@@ -2294,10 +2351,20 @@ function buildGameCard(game) {
   title.textContent = game.title;
   titleRow.append(title);
 
+  if (game.storeMeta?.metacritic > 0) {
+    const mc = game.storeMeta.metacritic;
+    const mcBadge = document.createElement('span');
+    mcBadge.className = `mc-score-badge ${mc >= 80 ? 'is-great' : mc >= 60 ? 'is-good' : 'is-mixed'}`;
+    mcBadge.title = `Metacritic score: ${mc}/100`;
+    mcBadge.textContent = `MC ${mc}`;
+    titleRow.append(mcBadge);
+  }
+
   const meta = document.createElement('p');
   meta.className = 'card-meta';
   const parts = [game.platform];
   if (game.genre) parts.push(game.genre);
+  if (game.storeMeta?.releaseYear) parts.push(String(game.storeMeta.releaseYear));
   parts.push(game.status);
   if ((game.status === 'Backlog' || game.status === 'Paused') && game.priority && game.priority !== 'Normal') {
     parts.push(`${game.priority} priority`);
@@ -5145,7 +5212,7 @@ function renderStatsHeatmapView(allSessions) {
 
         const cov = document.createElement('div');
         cov.className = 'inspector-entry-cover';
-        cov.append(renderCoverNode(game?.coverId || 'cover-cyan', game?.customCoverDataUrl || '', s.gameTitle));
+        cov.append(renderCoverNode(game?.coverId || 'cover-cyan', game?.customCoverDataUrl || '', s.gameTitle, game?.coverUrl || ''));
 
         const copy = document.createElement('div');
         copy.className = 'inspector-entry-copy';
@@ -6130,7 +6197,7 @@ function renderStatsReplayView(allSessions) {
     spHero.className = 'replay-spotlight-hero';
     const cov = document.createElement('div');
     cov.className = 'replay-spotlight-cover';
-    cov.append(renderCoverNode(replay.topGame.coverId, replay.topGame.customCoverDataUrl, replay.topGame.title));
+    cov.append(renderCoverNode(replay.topGame.coverId, replay.topGame.customCoverDataUrl, replay.topGame.title, replay.topGame.coverUrl));
 
     const spInfo = document.createElement('div');
     spInfo.className = 'replay-spotlight-info';
@@ -7317,11 +7384,11 @@ function renderActiveSessionStrip() {
   dom.activeSessionStrip.hidden = false;
   const elapsedMs = getTimerElapsedMs(timer);
   const clockText = formatTimerClock(elapsedMs);
-  const coverKey = `${game.id}:${game.coverId}:${game.customCoverDataUrl ? 'custom' : 'preset'}`;
+  const coverKey = `${game.id}:${game.coverId}:${game.customCoverDataUrl ? 'custom' : (game.coverUrl || 'preset')}`;
 
   if (renderedStripCoverKey !== coverKey && dom.sessionStripCover) {
     dom.sessionStripCover.replaceChildren(
-      renderCoverNode(game.coverId, game.customCoverDataUrl, game.title)
+      renderCoverNode(game.coverId, game.customCoverDataUrl, game.title, game.coverUrl)
     );
     renderedStripCoverKey = coverKey;
   }
@@ -7389,10 +7456,10 @@ function renderFocusOverlay() {
 
   const elapsedMs = getTimerElapsedMs(timer);
   const clockText = formatTimerClock(elapsedMs);
-  const coverKey = `${game.id}:${game.coverId}:${game.customCoverDataUrl ? 'custom' : 'preset'}`;
+  const coverKey = `${game.id}:${game.coverId}:${game.customCoverDataUrl ? 'custom' : (game.coverUrl || 'preset')}`;
   if (renderedFocusCoverKey !== coverKey && dom.focusGameCover) {
     dom.focusGameCover.replaceChildren(
-      renderCoverNode(game.coverId, game.customCoverDataUrl, game.title)
+      renderCoverNode(game.coverId, game.customCoverDataUrl, game.title, game.coverUrl)
     );
     renderedFocusCoverKey = coverKey;
   }
@@ -7833,17 +7900,48 @@ function renderStarPicker(container, value, onChange) {
 }
 
 // Game Add / Edit Modal
+function renderStoreCoverBanner() {
+  const banner = document.getElementById('storeCoverBanner');
+  const img = document.getElementById('storeCoverPreviewImg');
+  const titleEl = document.getElementById('storeCoverBannerTitle');
+  const subEl = document.getElementById('storeCoverBannerSub');
+  if (!banner) return;
+
+  const hasStoreArt = !ui.pendingCustomCover && isSafeSteamImageUrl(ui.pendingStoreCoverUrl);
+  banner.hidden = !hasStoreArt;
+  if (!hasStoreArt) return;
+
+  if (img) {
+    img.src = ui.pendingStoreCoverUrl;
+    img.alt = document.getElementById('gameTitleInput')?.value.trim() || 'Store artwork';
+  }
+  const meta = ui.pendingStoreMeta;
+  if (titleEl) {
+    titleEl.textContent = meta?.appId ? `Steam Store Art · AppID ${meta.appId}` : 'Steam Store Artwork Active';
+  }
+  if (subEl) {
+    const bits = [];
+    if (meta?.developer) bits.push(meta.developer);
+    if (meta?.releaseYear) bits.push(String(meta.releaseYear));
+    if (meta?.metacritic > 0) bits.push(`MC ${meta.metacritic}`);
+    subEl.textContent = bits.length > 0 ? bits.join(' · ') : 'HD Store cover linked';
+  }
+}
+
 function renderCoverPicker() {
+  renderStoreCoverBanner();
   const container = document.getElementById('coverPicker');
   const titleHint = document.getElementById('gameTitleInput').value.trim() || 'Game';
+  const hasOverride = Boolean(ui.pendingCustomCover || isSafeSteamImageUrl(ui.pendingStoreCoverUrl));
   container.replaceChildren(
     ...PRESET_COVERS.map((preset) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `picker-option${!ui.pendingCustomCover && ui.selectedCoverId === preset.id ? ' is-selected' : ''}`;
+      const isSelected = !hasOverride && ui.selectedCoverId === preset.id;
+      btn.className = `picker-option${isSelected ? ' is-selected' : ''}`;
       btn.title = preset.label;
       btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-checked', String(!ui.pendingCustomCover && ui.selectedCoverId === preset.id));
+      btn.setAttribute('aria-checked', String(isSelected));
       if (preset.type === 'img') {
         const img = document.createElement('img');
         img.src = preset.src;
@@ -7856,6 +7954,7 @@ function renderCoverPicker() {
       btn.addEventListener('click', () => {
         ui.selectedCoverId = preset.id;
         ui.pendingCustomCover = '';
+        ui.pendingStoreCoverUrl = '';
         document.getElementById('gameCoverUploadNote').textContent = 'Optional · Stored locally in your browser';
         renderCoverPicker();
       });
@@ -7974,10 +8073,25 @@ function openGameModal(game) {
   document.getElementById('modalDeleteGameBtn').hidden = !isEdit;
   document.getElementById('gameCoverUploadNote').textContent = isEdit && game.customCoverDataUrl
     ? 'Custom cover active (pick a preset to replace)'
-    : 'Optional · Stored locally in your browser';
+    : isEdit && game.coverUrl
+      ? 'Steam Store art active (or upload/pick a preset)'
+      : 'Optional · Stored locally in your browser';
+
+  const lookupStatus = document.getElementById('storeLookupStatus');
+  if (lookupStatus) {
+    lookupStatus.textContent = '';
+    lookupStatus.classList.remove('is-error', 'is-success');
+  }
+  const resultsEl = document.getElementById('storeSearchResults');
+  if (resultsEl) {
+    resultsEl.hidden = true;
+    resultsEl.replaceChildren();
+  }
 
   ui.selectedCoverId = isEdit ? game.coverId : 'cover-cyan';
   ui.pendingCustomCover = isEdit ? game.customCoverDataUrl || '' : '';
+  ui.pendingStoreCoverUrl = isEdit ? (game.coverUrl || '') : '';
+  ui.pendingStoreMeta = isEdit && game.storeMeta ? { ...game.storeMeta } : null;
   ui.modalGameRating = isEdit ? (game.rating || 0) : 0;
   ui.modalShelfIds = isEdit
     ? [...(game.shelfIds || [])]
@@ -8178,7 +8292,7 @@ function renderHistoryModal() {
   ident.className = 'history-game-ident';
   const coverWrap = document.createElement('div');
   coverWrap.className = 'history-game-cover';
-  coverWrap.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title));
+  coverWrap.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title, game.coverUrl));
 
   const identText = document.createElement('div');
   const hTitle = document.createElement('div');
@@ -8727,7 +8841,7 @@ function renderBacklogPicker() {
 
   const cover = document.createElement('div');
   cover.className = 'backlog-spotlight-cover';
-  cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title));
+  cover.append(renderCoverNode(game.coverId, game.customCoverDataUrl, game.title, game.coverUrl));
 
   const info = document.createElement('div');
   info.className = 'backlog-spotlight-info';
@@ -9644,23 +9758,228 @@ const SAMPLE_STEAM_LIBRARY_PAYLOAD = {
     { appId: 2379780, name: 'Balatro', playtimeMinutes: 1420, playtime2WeeksMinutes: 310 },
     { appId: 413150, name: 'Stardew Valley', playtimeMinutes: 45, playtime2WeeksMinutes: 0 },
     { appId: 1091500, name: 'Cyberpunk 2077', playtimeMinutes: 0, playtime2WeeksMinutes: 0 },
-    { appId: 1172470, name: 'Disco Elysium - The Final Cut', playtimeMinutes: 0, playtime2WeeksMinutes: 0 }
+    { appId: 632470, name: 'Disco Elysium - The Final Cut', playtimeMinutes: 0, playtime2WeeksMinutes: 0 }
   ]
 };
 
-function isSafeSteamImageUrl(rawUrl) {
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+const STORE_CACHE_STORAGE_KEY = 'fm_glass_store_cache_v1';
+const STORE_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const STORE_CACHE_MAX_ITEMS = 250;
+
+function readStoreCacheStore() {
   try {
-    const parsed = new URL(rawUrl.trim());
-    if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    return (
-      host.endsWith('.steamstatic.com') ||
-      host.endsWith('.steampowered.com') ||
-      host === 'avatars.steamstatic.com'
-    );
+    const raw = localStorage.getItem(STORE_CACHE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const now = Date.now();
+    const cleaned = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (val && typeof val === 'object' && now - (Number(val.cachedAt) || 0) < STORE_CACHE_TTL_MS) {
+        cleaned[key] = val;
+      }
+    }
+    return cleaned;
   } catch {
-    return false;
+    return {};
+  }
+}
+
+function writeStoreCacheStore(cacheObj) {
+  try {
+    const entries = Object.entries(cacheObj)
+      .sort((a, b) => (Number(b[1]?.cachedAt) || 0) - (Number(a[1]?.cachedAt) || 0))
+      .slice(0, STORE_CACHE_MAX_ITEMS);
+    localStorage.setItem(STORE_CACHE_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
+function sanitizeClientStoreDetails(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const appId = Number(raw.appId);
+  if (!Number.isInteger(appId) || appId <= 0) return null;
+  const coverUrl = isSafeSteamImageUrl(raw.coverUrl) ? raw.coverUrl.trim() : '';
+  const capsuleUrl = isSafeSteamImageUrl(raw.capsuleUrl) ? raw.capsuleUrl.trim() : coverUrl;
+  const genres = Array.isArray(raw.genres)
+    ? raw.genres.map((g) => String(g || '').trim().slice(0, 28)).filter(Boolean).slice(0, 4)
+    : [];
+  const primaryGenre = typeof raw.primaryGenre === 'string' && raw.primaryGenre.trim()
+    ? raw.primaryGenre.trim().slice(0, 40)
+    : genres.slice(0, 2).join(', ').slice(0, 40);
+  const mcNum = Number(raw.metacritic);
+  const metacritic = Number.isFinite(mcNum) && mcNum > 0 && mcNum <= 100 ? Math.round(mcNum) : 0;
+  const yearNum = Number(raw.releaseYear);
+  const releaseYear = Number.isInteger(yearNum) && yearNum >= 1970 && yearNum <= 2035 ? yearNum : 0;
+  return {
+    appId,
+    title: String(raw.title || `Steam App ${appId}`).trim().slice(0, 100),
+    coverUrl,
+    capsuleUrl,
+    genres,
+    primaryGenre,
+    developer: String(raw.developer || '').trim().slice(0, 60),
+    releaseYear,
+    metacritic,
+    shortDesc: String(raw.shortDesc || '').trim().slice(0, 220),
+    tags: normalizeTagsList(raw.tags || genres.slice(0, 2)),
+    cachedAt: Number(raw.cachedAt) || Date.now()
+  };
+}
+
+function getCachedStoreDetails(appId) {
+  const num = Number(appId);
+  if (!Number.isInteger(num) || num <= 0) return null;
+  const store = readStoreCacheStore();
+  return sanitizeClientStoreDetails(store[String(num)]);
+}
+
+function setCachedStoreDetailsBatch(detailsList) {
+  if (!Array.isArray(detailsList) || detailsList.length === 0) return;
+  const store = readStoreCacheStore();
+  const now = Date.now();
+  detailsList.forEach((raw) => {
+    const clean = sanitizeClientStoreDetails(raw);
+    if (clean) {
+      clean.cachedAt = now;
+      store[String(clean.appId)] = clean;
+    }
+  });
+  writeStoreCacheStore(store);
+}
+
+async function fetchStoreSearch(query) {
+  const clean = String(query || '').trim();
+  const res = await fetch(`./api/store/search?q=${encodeURIComponent(clean)}`);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || 'Could not search the Steam Store right now.');
+  }
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+async function fetchStoreDetails(appId) {
+  const cached = getCachedStoreDetails(appId);
+  if (cached) return cached;
+
+  const res = await fetch(`./api/store/details?appId=${encodeURIComponent(String(appId))}`);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok || !data?.details) {
+    throw new Error(data?.error || 'Could not load Steam Store details right now.');
+  }
+  const clean = sanitizeClientStoreDetails(data.details);
+  if (!clean) throw new Error('Invalid store metadata returned.');
+  setCachedStoreDetailsBatch([clean]);
+  return clean;
+}
+
+async function enrichSteamAppIds(appIds) {
+  const uniqueIds = [...new Set(
+    (Array.isArray(appIds) ? appIds : [])
+      .map((n) => Number(n))
+      .filter((n) => Number.isInteger(n) && n > 0)
+  )];
+  const results = {};
+  const missingIds = [];
+
+  uniqueIds.forEach((id) => {
+    const cached = getCachedStoreDetails(id);
+    if (cached) results[String(id)] = cached;
+    else missingIds.push(id);
+  });
+
+  const chunkSize = 15;
+  for (let i = 0; i < missingIds.length; i += chunkSize) {
+    const chunk = missingIds.slice(i, i + chunkSize);
+    const res = await fetch('./api/store/enrich', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ appIds: chunk })
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.ok && data.results && typeof data.results === 'object') {
+      const batchToCache = [];
+      Object.entries(data.results).forEach(([k, val]) => {
+        const clean = sanitizeClientStoreDetails(val);
+        if (clean) {
+          results[k] = clean;
+          batchToCache.push(clean);
+        }
+      });
+      setCachedStoreDetailsBatch(batchToCache);
+    }
+  }
+
+  return results;
+}
+
+function applyDetailsToSteamWizardGames(wiz, detailsMap) {
+  if (!wiz || !detailsMap) return 0;
+  let count = 0;
+  wiz.games.forEach((g) => {
+    const det = detailsMap[String(g.appId)];
+    if (!det) return;
+    if (det.coverUrl) g.storeCoverUrl = det.coverUrl;
+    if (det.primaryGenre) g.primaryGenre = det.primaryGenre;
+    if (Array.isArray(det.tags) && det.tags.length > 0) g.storeTags = det.tags;
+    g.storeMeta = {
+      appId: det.appId,
+      developer: det.developer,
+      releaseYear: det.releaseYear,
+      metacritic: det.metacritic,
+      shortDesc: det.shortDesc,
+      coverUrl: det.coverUrl
+    };
+    g.enriched = true;
+    count += 1;
+  });
+  return count;
+}
+
+async function enrichSteamWizardGames({ limit = 30, silent = false } = {}) {
+  const wiz = ui.steamWizard;
+  if (!wiz || wiz.games.length === 0) return;
+
+  const filtered = getFilteredSteamGames(wiz);
+  const targets = filtered.filter((g) => !g.enriched).slice(0, limit);
+  if (targets.length === 0) {
+    if (!silent) showToast('Visible Steam games are already enriched');
+    return;
+  }
+
+  const enrichBtn = document.getElementById('steamEnrichBtn');
+  if (enrichBtn && !silent) {
+    enrichBtn.disabled = true;
+    enrichBtn.textContent = 'Enriching...';
+  }
+  if (!silent) {
+    setSteamFetchStatus(`Fetching cover art and genres for ${targets.length} Steam games...`, 'loading');
+  }
+
+  try {
+    const detailsMap = await enrichSteamAppIds(targets.map((g) => g.appId));
+    const appliedCount = applyDetailsToSteamWizardGames(wiz, detailsMap);
+    if (ui.steamWizard === wiz) {
+      renderSteamPreviewOnly();
+      if (!silent) {
+        setSteamFetchStatus(
+          appliedCount > 0
+            ? `Enriched ${appliedCount} games with Steam Store genres, ratings, and artwork.`
+            : 'No additional Steam Store metadata found for these titles.',
+          appliedCount > 0 ? 'success' : 'neutral'
+        );
+      }
+    }
+  } catch {
+    if (!silent) {
+      setSteamFetchStatus('Could not reach /api/store/enrich right now.', 'error');
+    }
+  } finally {
+    if (enrichBtn) {
+      enrichBtn.disabled = false;
+      enrichBtn.textContent = 'Enrich Genres & Art';
+    }
   }
 }
 
@@ -9783,7 +10102,20 @@ function loadSteamPayloadIntoWizard(payload) {
     highHoursAsCompleted: highHoursToggle ? highHoursToggle.checked : false
   };
 
+  // Pre-hydrate immediately from local store metadata cache
+  const cachedMap = {};
+  games.forEach((g) => {
+    const cached = getCachedStoreDetails(g.appId);
+    if (cached) cachedMap[String(g.appId)] = cached;
+  });
+  applyDetailsToSteamWizardGames(ui.steamWizard, cachedMap);
+
   renderSteamWizard();
+
+  // Gently auto-enrich top 12 uncached titles in background
+  if (games.some((g) => !g.enriched)) {
+    void enrichSteamWizardGames({ limit: 12, silent: true });
+  }
 }
 
 function computeSteamMappedRow(game, wiz, existingMaps) {
@@ -9977,10 +10309,15 @@ function renderSteamPreviewOnly() {
     const titleTd = document.createElement('td');
     const gameCell = document.createElement('div');
     gameCell.className = 'steam-game-cell';
-    if (isSafeSteamImageUrl(game.iconUrl)) {
+    const previewThumbUrl = isSafeSteamImageUrl(game.storeCoverUrl)
+      ? game.storeCoverUrl
+      : isSafeSteamImageUrl(game.iconUrl)
+        ? game.iconUrl
+        : '';
+    if (previewThumbUrl) {
       const thumb = document.createElement('img');
-      thumb.className = 'steam-game-thumb';
-      thumb.src = game.iconUrl;
+      thumb.className = `steam-game-thumb${game.storeCoverUrl ? ' is-store-art' : ''}`;
+      thumb.src = previewThumbUrl;
       thumb.alt = '';
       thumb.loading = 'lazy';
       thumb.referrerPolicy = 'no-referrer';
@@ -9992,9 +10329,15 @@ function renderSteamPreviewOnly() {
     const titleStrong = document.createElement('strong');
     titleStrong.textContent = game.name;
     const subSpan = document.createElement('span');
-    subSpan.textContent = game.playtime2WeeksMinutes > 0
-      ? `AppID ${game.appId} · ${formatHoursLabel(Math.round((game.playtime2WeeksMinutes / 60) * 10) / 10)} past 2 wks`
-      : `AppID ${game.appId}`;
+    const subParts = [];
+    if (game.primaryGenre) subParts.push(game.primaryGenre);
+    if (game.storeMeta?.releaseYear) subParts.push(String(game.storeMeta.releaseYear));
+    if (game.storeMeta?.metacritic > 0) subParts.push(`MC ${game.storeMeta.metacritic}`);
+    if (subParts.length === 0) subParts.push(`AppID ${game.appId}`);
+    if (game.playtime2WeeksMinutes > 0) {
+      subParts.push(`${formatHoursLabel(Math.round((game.playtime2WeeksMinutes / 60) * 10) / 10)} 2w`);
+    }
+    subSpan.textContent = subParts.join(' · ');
     titleWrap.append(titleStrong, subSpan);
     gameCell.append(titleWrap);
     titleTd.append(gameCell);
@@ -10177,14 +10520,27 @@ function commitSteamImport() {
   candidates.forEach((item, idx) => {
     const { game, hours, mappedStatus, progress, existing, action } = item;
     const appIdNote = `Steam AppID ${game.appId}`;
+    const mergedTags = normalizeTagsList([
+      ...extraTags,
+      ...(Array.isArray(game.storeTags) ? game.storeTags : [])
+    ]);
 
     if (action === 'Update' && existing) {
       existing.platform = 'PC';
       existing.hours = Math.max(Number(existing.hours) || 0, hours);
       existing.status = mappedStatus;
       existing.progress = mappedStatus === 'Completed' ? 100 : Math.max(Number(existing.progress) || 0, progress);
-      if (extraTags.length > 0) {
-        existing.tags = normalizeTagsList([...(existing.tags || []), ...extraTags]);
+      if (game.primaryGenre && (!existing.genre || existing.genre === 'PC / Steam' || existing.genre === 'Adventure')) {
+        existing.genre = game.primaryGenre;
+      }
+      if (!existing.coverUrl && game.storeCoverUrl) {
+        existing.coverUrl = game.storeCoverUrl;
+      }
+      if (!existing.storeMeta && game.storeMeta) {
+        existing.storeMeta = { ...game.storeMeta };
+      }
+      if (mergedTags.length > 0) {
+        existing.tags = normalizeTagsList([...(existing.tags || []), ...mergedTags]);
       }
       if (!existing.notes) existing.notes = appIdNote;
       if (resolvedShelfId && !(existing.shelfIds || []).includes(resolvedShelfId)) {
@@ -10201,7 +10557,7 @@ function commitSteamImport() {
       id: `game-steam-${game.appId}-${Date.now().toString(36)}-${idx}`,
       title: game.name,
       platform: 'PC',
-      genre: 'PC / Steam',
+      genre: game.primaryGenre || 'PC / Steam',
       status: mappedStatus,
       priority: mappedStatus === 'Backlog' ? 'Normal' : 'High',
       progress,
@@ -10209,8 +10565,10 @@ function commitSteamImport() {
       rating: 0,
       coverId,
       customCoverDataUrl: '',
+      coverUrl: game.storeCoverUrl || '',
+      storeMeta: game.storeMeta ? { ...game.storeMeta } : { appId: game.appId, developer: '', releaseYear: 0, metacritic: 0, shortDesc: '', coverUrl: '' },
       notes: appIdNote,
-      tags: extraTags.length > 0 ? [...extraTags] : ['Steam'],
+      tags: mergedTags.length > 0 ? mergedTags : ['Steam'],
       shelfIds: resolvedShelfId ? [resolvedShelfId] : [],
       checklist: [],
       sessions: [],
@@ -11073,6 +11431,85 @@ function wireEvents() {
       showUndoToast(`Tagged ${targets.length} ${targets.length === 1 ? 'game' : 'games'} with #${newTags[0]}`);
     });
   }
+  if (dom.bulkEnrichBtn) {
+    dom.bulkEnrichBtn.addEventListener('click', async () => {
+      pruneSelectedGameIds();
+      const selectedSet = new Set(ui.selectedGameIds);
+      const targets = state.games.filter((g) => selectedSet.has(g.id)).slice(0, 15);
+      if (targets.length === 0) return;
+
+      dom.bulkEnrichBtn.disabled = true;
+      dom.bulkEnrichBtn.textContent = 'Fetching...';
+      try {
+        const directAppIds = [];
+        const searchTargets = [];
+        targets.forEach((g) => {
+          const idFromMeta = Number(g.storeMeta?.appId);
+          const noteMatch = String(g.notes || '').match(/Steam AppID\s+(\d+)/i);
+          const resolvedId = (Number.isInteger(idFromMeta) && idFromMeta > 0)
+            ? idFromMeta
+            : noteMatch
+              ? Number(noteMatch[1])
+              : 0;
+          if (resolvedId > 0) directAppIds.push({ game: g, appId: resolvedId });
+          else searchTargets.push(g);
+        });
+
+        // Resolve appIds by searching Store for manually added titles
+        for (const g of searchTargets) {
+          try {
+            const matches = await fetchStoreSearch(g.title);
+            if (matches.length > 0) {
+              const exact = matches.find((m) => m.title.toLowerCase() === g.title.toLowerCase()) || matches[0];
+              if (exact?.appId) directAppIds.push({ game: g, appId: exact.appId });
+            }
+          } catch {
+            // Skip failed title search silently
+          }
+        }
+
+        const detailsMap = await enrichSteamAppIds(directAppIds.map((item) => item.appId));
+        let updatedCount = 0;
+        if (directAppIds.some(({ appId }) => detailsMap[String(appId)])) {
+          pushUndoSnapshot(`Enrich ${targets.length} selected games`);
+          const now = Date.now();
+          directAppIds.forEach(({ game, appId }) => {
+            const det = detailsMap[String(appId)];
+            if (!det) return;
+            if (!game.coverUrl && det.coverUrl) game.coverUrl = det.coverUrl;
+            if (det.primaryGenre && (!game.genre || game.genre === 'PC / Steam' || game.genre === 'Adventure')) {
+              game.genre = det.primaryGenre;
+            }
+            game.storeMeta = {
+              appId: det.appId,
+              developer: det.developer,
+              releaseYear: det.releaseYear,
+              metacritic: det.metacritic,
+              shortDesc: det.shortDesc,
+              coverUrl: det.coverUrl
+            };
+            if (Array.isArray(det.tags) && det.tags.length > 0) {
+              game.tags = normalizeTagsList([...(game.tags || []), ...det.tags]);
+            }
+            game.updatedAt = now;
+            updatedCount += 1;
+          });
+          saveState();
+          renderApp();
+        }
+        showUndoToast(
+          updatedCount > 0
+            ? `Fetched store art & genres for ${updatedCount} ${updatedCount === 1 ? 'game' : 'games'}`
+            : 'No matching store metadata found for selected games'
+        );
+      } catch {
+        showToast('Could not reach store metadata service');
+      } finally {
+        dom.bulkEnrichBtn.disabled = false;
+        dom.bulkEnrichBtn.textContent = 'Fetch Art';
+      }
+    });
+  }
   if (dom.bulkDeleteBtn) {
     dom.bulkDeleteBtn.addEventListener('click', () => {
       pruneSelectedGameIds();
@@ -11782,6 +12219,13 @@ function wireEvents() {
     });
   }
 
+  const steamEnrichBtn = document.getElementById('steamEnrichBtn');
+  if (steamEnrichBtn) {
+    steamEnrichBtn.addEventListener('click', () => {
+      void enrichSteamWizardGames({ limit: 30, silent: false });
+    });
+  }
+
   const steamConfirmBtn = document.getElementById('steamConfirmImportBtn');
   if (steamConfirmBtn) {
     steamConfirmBtn.addEventListener('click', commitSteamImport);
@@ -12046,6 +12490,132 @@ function wireEvents() {
     e.target.value = '';
   });
 
+  const clearStoreArtBtn = document.getElementById('clearStoreArtBtn');
+  if (clearStoreArtBtn) {
+    clearStoreArtBtn.addEventListener('click', () => {
+      ui.pendingStoreCoverUrl = '';
+      ui.pendingStoreMeta = null;
+      document.getElementById('gameCoverUploadNote').textContent = 'Optional · Stored locally in your browser';
+      renderCoverPicker();
+    });
+  }
+
+  const lookupStoreBtn = document.getElementById('lookupStoreBtn');
+  const setStoreLookupFeedback = (msg, tone = '') => {
+    const el = document.getElementById('storeLookupStatus');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('is-error', 'is-success');
+    if (tone) el.classList.add(`is-${tone}`);
+  };
+
+  const applyStoreMatchToForm = async (item) => {
+    const resultsBox = document.getElementById('storeSearchResults');
+    setStoreLookupFeedback(`Loading details for ${item.title}...`);
+    try {
+      const details = await fetchStoreDetails(item.appId);
+      const titleEl = document.getElementById('gameTitleInput');
+      const genreEl = document.getElementById('gameGenreInput');
+      const tagsEl = document.getElementById('gameTagsInput');
+
+      if (titleEl) titleEl.value = details.title;
+      if (genreEl && details.primaryGenre) genreEl.value = details.primaryGenre;
+      if (tagsEl && Array.isArray(details.tags) && details.tags.length > 0) {
+        const merged = normalizeTagsList([...parseTagInputValue(tagsEl.value), ...details.tags]);
+        tagsEl.value = merged.join(', ');
+        renderGameTagSuggestions();
+      }
+      ui.pendingCustomCover = '';
+      ui.pendingStoreCoverUrl = details.coverUrl;
+      ui.pendingStoreMeta = {
+        appId: details.appId,
+        developer: details.developer,
+        releaseYear: details.releaseYear,
+        metacritic: details.metacritic,
+        shortDesc: details.shortDesc,
+        coverUrl: details.coverUrl
+      };
+      document.getElementById('gameCoverUploadNote').textContent = 'Steam Store art active (or upload/pick a preset)';
+      if (resultsBox) resultsBox.hidden = true;
+      renderCoverPicker();
+      setStoreLookupFeedback(`Applied ${details.title}`, 'success');
+    } catch (err) {
+      setStoreLookupFeedback(err?.message || 'Could not apply store metadata.', 'error');
+    }
+  };
+
+  if (lookupStoreBtn) {
+    lookupStoreBtn.addEventListener('click', async () => {
+      const query = document.getElementById('gameTitleInput')?.value.trim() || '';
+      const resultsBox = document.getElementById('storeSearchResults');
+      if (query.length < 2) {
+        setStoreLookupFeedback('Type at least 2 characters in Title first.', 'error');
+        document.getElementById('gameTitleInput')?.focus();
+        return;
+      }
+
+      lookupStoreBtn.disabled = true;
+      lookupStoreBtn.textContent = 'Searching...';
+      setStoreLookupFeedback('Searching Steam Store...');
+      try {
+        const items = await fetchStoreSearch(query);
+        if (!resultsBox) return;
+        if (items.length === 0) {
+          resultsBox.hidden = true;
+          resultsBox.replaceChildren();
+          setStoreLookupFeedback('No Steam Store matches found.', 'error');
+          return;
+        }
+        resultsBox.replaceChildren(
+          ...items.map((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'store-search-item';
+            btn.setAttribute('role', 'option');
+
+            if (isSafeSteamImageUrl(item.coverUrl || item.tinyImage)) {
+              const thumb = document.createElement('img');
+              thumb.className = 'store-search-thumb';
+              thumb.src = item.coverUrl || item.tinyImage;
+              thumb.alt = '';
+              thumb.referrerPolicy = 'no-referrer';
+              thumb.addEventListener('error', () => thumb.remove());
+              btn.append(thumb);
+            }
+
+            const copy = document.createElement('div');
+            copy.className = 'store-search-copy';
+            const nameEl = document.createElement('strong');
+            nameEl.textContent = item.title;
+            const subEl = document.createElement('span');
+            const subBits = [`AppID ${item.appId}`];
+            if (item.metacritic > 0) subBits.push(`MC ${item.metacritic}`);
+            if (Array.isArray(item.platforms) && item.platforms.length > 0) subBits.push(item.platforms.join(' / '));
+            subEl.textContent = subBits.join(' · ');
+            copy.append(nameEl, subEl);
+
+            const applyPill = document.createElement('span');
+            applyPill.className = 'store-search-apply';
+            applyPill.textContent = 'Apply';
+
+            btn.append(copy, applyPill);
+            btn.addEventListener('click', () => {
+              void applyStoreMatchToForm(item);
+            });
+            return btn;
+          })
+        );
+        resultsBox.hidden = false;
+        setStoreLookupFeedback(`${items.length} ${items.length === 1 ? 'match' : 'matches'} found`, 'success');
+      } catch (err) {
+        setStoreLookupFeedback(err?.message || 'Store lookup failed.', 'error');
+      } finally {
+        lookupStoreBtn.disabled = false;
+        lookupStoreBtn.textContent = 'Lookup Store';
+      }
+    });
+  }
+
   document.getElementById('gameForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const id = document.getElementById('gameIdInput').value;
@@ -12074,6 +12644,8 @@ function wireEvents() {
       rating: ui.modalGameRating,
       coverId: ui.selectedCoverId,
       customCoverDataUrl: ui.pendingCustomCover,
+      coverUrl: ui.pendingStoreCoverUrl,
+      storeMeta: ui.pendingStoreMeta ? { ...ui.pendingStoreMeta } : null,
       notes: document.getElementById('gameNotesInput').value.trim(),
       tags: parseTagInputValue(document.getElementById('gameTagsInput')?.value || ''),
       shelfIds: ui.modalShelfIds.filter((sid) => validShelfIds.has(sid)),

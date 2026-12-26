@@ -1369,6 +1369,7 @@ img {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
   font-size: 0.82rem;
   font-weight: 500;
   color: var(--ink-secondary);
@@ -1376,6 +1377,7 @@ img {
 
 .form-field--full {
   grid-column: 1 / -1;
+  min-width: 0;
 }
 
 .form-field input[type="text"],
@@ -8389,6 +8391,206 @@ body.has-bulk-bar .toast-region {
   padding: 18px 12px;
 }
 
+/* Store Metadata Lookup & Enriched Cards */
+.game-title-lookup-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.game-title-lookup-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.game-title-lookup-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+#storeLookupStatus.is-success {
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+#storeLookupStatus.is-error {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+:root[data-theme="dark"] #storeLookupStatus.is-error {
+  color: #fca5a5;
+}
+
+.store-search-results {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  max-height: 210px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+}
+
+.store-search-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: var(--surface-input);
+  color: var(--ink-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.store-search-item:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.store-search-thumb {
+  width: 58px;
+  height: 27px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface-active);
+}
+
+.store-search-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.store-search-copy strong {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.store-search-copy span {
+  font-size: 0.71rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.store-search-apply {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface-active);
+  border: 1px solid var(--control-border);
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--accent-strong);
+  flex-shrink: 0;
+}
+
+.store-cover-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+}
+
+.store-cover-preview-img {
+  width: 84px;
+  height: 39px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface-active);
+}
+
+.store-cover-banner-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.store-cover-banner-meta strong {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.store-cover-banner-meta span {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.steam-game-thumb.is-store-art {
+  width: 48px;
+  height: 24px;
+  border-radius: 5px;
+}
+
+.mc-score-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  line-height: 1.3;
+}
+
+.mc-score-badge.is-great {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #047857;
+}
+
+.mc-score-badge.is-good {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #b45309;
+}
+
+.mc-score-badge.is-mixed {
+  background: var(--surface-subtle);
+  border: 1px solid var(--control-border);
+  color: var(--ink-muted);
+}
+
+:root[data-theme="dark"] .mc-score-badge.is-great {
+  color: #6ee7b7;
+}
+
+:root[data-theme="dark"] .mc-score-badge.is-good {
+  color: #fcd34d;
+}
+
 @media (max-width: 767px) {
   .steam-lookup-form {
     flex-direction: column;
@@ -8416,6 +8618,14 @@ body.has-bulk-bar .toast-region {
   .steam-key-tooltip-popover {
     left: -12px;
     width: min(300px, calc(100vw - 44px));
+  }
+
+  .game-title-lookup-row {
+    flex-direction: column;
+  }
+
+  .store-cover-banner {
+    flex-wrap: wrap;
   }
 }
 

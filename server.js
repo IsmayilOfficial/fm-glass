@@ -207,6 +207,240 @@ async function tryFetchPublicCommunityGames(steamId) {
   return null;
 }
 
+const STORE_CACHE = new Map();
+const STORE_CACHE_TTL_MS = 30 * 60 * 1000;
+const STORE_CACHE_MAX_ENTRIES = 300;
+
+function getStoreCache(key) {
+  const hit = STORE_CACHE.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > STORE_CACHE_TTL_MS) {
+    STORE_CACHE.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function setStoreCache(key, value) {
+  if (STORE_CACHE.size >= STORE_CACHE_MAX_ENTRIES) {
+    const oldestKey = STORE_CACHE.keys().next().value;
+    if (oldestKey) STORE_CACHE.delete(oldestKey);
+  }
+  STORE_CACHE.set(key, { at: Date.now(), value });
+}
+
+function stripHtmlTags(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractReleaseYear(dateStr) {
+  if (typeof dateStr !== 'string') return 0;
+  const match = dateStr.match(/\b(19[7-9]\d|20[0-3]\d)\b/);
+  return match ? Number(match[1]) : 0;
+}
+
+function buildSteamHeaderUrl(appId) {
+  const idNum = Number(appId);
+  if (!Number.isInteger(idNum) || idNum <= 0) return '';
+  return `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${idNum}/header.jpg`;
+}
+
+async function fetchSteamStoreDetails(appIdInput) {
+  const appId = Number(appIdInput);
+  if (!Number.isInteger(appId) || appId <= 0 || appId > 999999999) {
+    throw new Error('Invalid Steam AppID.');
+  }
+
+  const cacheKey = `details:${appId}`;
+  const cached = getStoreCache(cacheKey);
+  if (cached) return cached;
+
+  const url = `https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(String(appId))}&cc=US&l=english`;
+  const data = await fetchJsonSafe(url);
+  const entry = data?.[String(appId)];
+  if (!entry || entry.success !== true || !entry.data || typeof entry.data !== 'object') {
+    throw new Error(`No public Steam Store details found for AppID ${appId}.`);
+  }
+
+  const raw = entry.data;
+  const genres = Array.isArray(raw.genres)
+    ? raw.genres
+      .map((g) => String(g?.description || '').trim().slice(0, 28))
+      .filter(Boolean)
+      .slice(0, 4)
+    : [];
+  const primaryGenre = genres.length > 0
+    ? genres.slice(0, 2).join(', ').slice(0, 40)
+    : '';
+  const rawCats = Array.isArray(raw.categories)
+    ? raw.categories.map((c) => String(c?.description || '').trim())
+    : [];
+  const tags = [];
+  genres.slice(0, 2).forEach((g) => {
+    if (g && !tags.includes(g)) tags.push(g);
+  });
+  if (rawCats.some((c) => /co-?op/i.test(c))) tags.push('Co-op');
+  else if (rawCats.some((c) => /multi-?player/i.test(c))) tags.push('Multiplayer');
+  if (rawCats.some((c) => /controller/i.test(c))) tags.push('Controller');
+
+  const devRaw = Array.isArray(raw.developers) && raw.developers.length > 0
+    ? raw.developers[0]
+    : Array.isArray(raw.publishers) && raw.publishers.length > 0
+      ? raw.publishers[0]
+      : '';
+  const mcScore = Number(raw.metacritic?.score);
+  const metacritic = Number.isFinite(mcScore) && mcScore > 0 && mcScore <= 100
+    ? Math.round(mcScore)
+    : 0;
+
+  const details = {
+    appId,
+    title: String(raw.name || `Steam App ${appId}`).trim().slice(0, 100),
+    coverUrl:
+      sanitizeSteamImageUrl(raw.header_image) ||
+      sanitizeSteamImageUrl(raw.capsule_image) ||
+      buildSteamHeaderUrl(appId),
+    capsuleUrl:
+      sanitizeSteamImageUrl(raw.capsule_imagev5 || raw.capsule_image) ||
+      sanitizeSteamImageUrl(raw.header_image) ||
+      buildSteamHeaderUrl(appId),
+    genres,
+    primaryGenre,
+    developer: String(devRaw || '').trim().slice(0, 60),
+    releaseYear: extractReleaseYear(raw.release_date?.date),
+    metacritic,
+    shortDesc: stripHtmlTags(raw.short_description || '').slice(0, 220),
+    tags: tags.slice(0, 5)
+  };
+
+  setStoreCache(cacheKey, details);
+  return details;
+}
+
+app.get('/api/store/search', async (req, res) => {
+  const query = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+  if (query.length < 2 || query.length > 100) {
+    return res.status(200).json({
+      ok: false,
+      items: [],
+      error: 'Enter 2 to 100 characters to search the Steam Store.'
+    });
+  }
+
+  const cacheKey = `search:${query.toLowerCase()}`;
+  const cached = getStoreCache(cacheKey);
+  if (cached) {
+    return res.json({ ok: true, cached: true, items: cached });
+  }
+
+  try {
+    const url = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(query)}&l=english&cc=US`;
+    const data = await fetchJsonSafe(url);
+    const rawItems = Array.isArray(data?.items) ? data.items : [];
+    const items = [];
+    for (const item of rawItems) {
+      if (!item || typeof item !== 'object') continue;
+      const appId = Number(item.id);
+      if (!Number.isInteger(appId) || appId <= 0) continue;
+      const mcRaw = Number(item.metascore);
+      const metacritic = Number.isFinite(mcRaw) && mcRaw > 0 && mcRaw <= 100 ? Math.round(mcRaw) : 0;
+      const tinyImage = sanitizeSteamImageUrl(item.tiny_image) || buildSteamGameIconUrl(appId, '');
+      const coverUrl = buildSteamHeaderUrl(appId);
+      const platforms = [];
+      if (item.platforms?.windows) platforms.push('Windows');
+      if (item.platforms?.mac) platforms.push('Mac');
+      if (item.platforms?.linux) platforms.push('Linux');
+      items.push({
+        appId,
+        title: String(item.name || `Steam App ${appId}`).trim().slice(0, 100),
+        tinyImage,
+        coverUrl,
+        metacritic,
+        platforms
+      });
+      if (items.length >= 8) break;
+    }
+
+    setStoreCache(cacheKey, items);
+    return res.json({ ok: true, items });
+  } catch (err) {
+    return res.status(200).json({
+      ok: false,
+      items: [],
+      error: err?.message || 'Unable to search Steam Store right now.'
+    });
+  }
+});
+
+app.get('/api/store/details', async (req, res) => {
+  const appId = Number(req.query?.appId);
+  if (!Number.isInteger(appId) || appId <= 0 || appId > 999999999) {
+    return res.status(200).json({
+      ok: false,
+      error: 'Provide a valid numeric Steam AppID.'
+    });
+  }
+  try {
+    const details = await fetchSteamStoreDetails(appId);
+    return res.json({ ok: true, details });
+  } catch (err) {
+    return res.status(200).json({
+      ok: false,
+      error: err?.message || 'Unable to fetch Steam Store details right now.'
+    });
+  }
+});
+
+app.post('/api/store/enrich', async (req, res) => {
+  const rawIds = Array.isArray(req.body?.appIds) ? req.body.appIds : [];
+  const uniqueIds = [];
+  const seen = new Set();
+  for (const val of rawIds) {
+    const num = Number(val);
+    if (Number.isInteger(num) && num > 0 && num <= 999999999 && !seen.has(num)) {
+      seen.add(num);
+      uniqueIds.push(num);
+      if (uniqueIds.length >= 15) break;
+    }
+  }
+
+  if (uniqueIds.length === 0) {
+    return res.status(200).json({
+      ok: false,
+      results: {},
+      error: 'Provide 1 to 15 valid Steam AppIDs to enrich.'
+    });
+  }
+
+  const results = {};
+  const chunkSize = 3;
+  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+    const chunk = uniqueIds.slice(i, i + chunkSize);
+    const settled = await Promise.allSettled(chunk.map((id) => fetchSteamStoreDetails(id)));
+    settled.forEach((outcome, idx) => {
+      if (outcome.status === 'fulfilled' && outcome.value) {
+        results[String(chunk[idx])] = outcome.value;
+      }
+    });
+  }
+
+  return res.json({
+    ok: true,
+    enrichedCount: Object.keys(results).length,
+    results
+  });
+});
+
 app.get('/api/steam/status', (_req, res) => {
   res.json({
     ok: true,

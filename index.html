@@ -428,11 +428,18 @@
       <form id="gameForm" class="modal-form" novalidate>
         <input type="hidden" id="gameIdInput" />
         <div class="form-grid">
-          <label class="form-field form-field--full">
-            <span>Game Title</span>
-            <input type="text" id="gameTitleInput" maxlength="80" placeholder="e.g. Ghost of Tsushima" required />
+          <div class="form-field form-field--full">
+            <div class="field-label-row">
+              <label for="gameTitleInput">Game Title</label>
+              <span class="helper-text" id="storeLookupStatus" role="status" aria-live="polite"></span>
+            </div>
+            <div class="game-title-lookup-row">
+              <input type="text" id="gameTitleInput" maxlength="80" placeholder="e.g. Hades or Ghost of Tsushima" required />
+              <button type="button" class="btn btn-secondary btn-sm" id="lookupStoreBtn" title="Search Steam Store for cover art, genre, and metadata">Lookup Store</button>
+            </div>
             <small class="field-error" id="gameTitleError" hidden>Please enter a game title.</small>
-          </label>
+            <div class="store-search-results" id="storeSearchResults" hidden role="listbox" aria-label="Store search matches"></div>
+          </div>
 
           <label class="form-field">
             <span>Platform</span>
@@ -492,6 +499,14 @@
 
           <div class="form-field form-field--full">
             <span>Cover Style</span>
+            <div class="store-cover-banner" id="storeCoverBanner" hidden>
+              <img class="store-cover-preview-img" id="storeCoverPreviewImg" alt="" referrerpolicy="no-referrer" />
+              <div class="store-cover-banner-meta">
+                <strong id="storeCoverBannerTitle">Steam Store Artwork Active</strong>
+                <span id="storeCoverBannerSub">Metadata linked</span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="clearStoreArtBtn">Clear Art</button>
+            </div>
             <div class="cover-picker" id="coverPicker" role="radiogroup" aria-label="Choose cover artwork"></div>
             <div class="upload-row">
               <label class="btn btn-secondary btn-sm file-label">
@@ -1319,6 +1334,7 @@
               />
               <button type="button" class="link-btn-inline" id="steamSelectAllBtn">Select visible</button>
               <button type="button" class="link-btn-inline" id="steamDeselectAllBtn">Clear</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="steamEnrichBtn" title="Fetch genres, release years, and HD cover art from the Steam Store">Enrich Genres &amp; Art</button>
             </div>
             <span class="helper-text" id="steamPreviewSummary"></span>
           </div>
@@ -1453,6 +1469,7 @@
         <input type="text" id="bulkTagInput" maxlength="24" placeholder="Add tag…" aria-label="Batch add tag" />
         <button type="button" class="btn btn-secondary btn-sm" id="bulkApplyTagBtn">+ Tag</button>
       </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="bulkEnrichBtn" title="Auto-fetch store cover art, genres, and Metacritic scores for selected games">Fetch Art</button>
       <button type="button" class="btn btn-danger-ghost btn-sm" id="bulkDeleteBtn">Delete</button>
     </div>
   </div>
